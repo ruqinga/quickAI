@@ -1,0 +1,4 @@
+Hey team 👋 — the 新版本 (v2.3) is finally live! 🎉🚀
+Please test the "一键导出" feature on Windows & macOS 🍎🪟, and report bugs in #qa-频道.
+Special chars: <tag> & "quotes" 'single' `backtick` 100% $HOME ^caret ¥€£ — ✅ / ❌
+家人们 thanks for the hard work ❤️‍🔥 👨‍👩‍👧

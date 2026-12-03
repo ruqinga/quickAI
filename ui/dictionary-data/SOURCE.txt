@@ -1,0 +1,4 @@
+ECDICT by skywind3000
+https://github.com/skywind3000/ECDICT
+MIT license; see LICENSE.txt
+Derived from ecdict.csv. Fields: phonetic, translation, definition.

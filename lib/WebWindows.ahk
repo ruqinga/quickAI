@@ -1,0 +1,619 @@
+﻿; 基于 WebView2 的 Apple 风格窗口：无标题栏、Win11 圆角 + 系统阴影，界面在 ui\*.html
+#Include WebView2\WebView2.ahk
+#Include ClaudeStream.ahk
+
+; ---------- 每显示器 DPI ----------
+; 让本线程创建的窗口按“每显示器 DPI（v2）”工作：坐标、尺寸都是真实像素，
+; 换显示器 / 改缩放时 WebView2 内容与窗口始终一致（否则会出现内容只占窗口一部分的情况）
+EnablePerMonitorDpi() => DllCall("SetThreadDpiAwarenessContext", "Ptr", -4, "Ptr")
+
+; 某个屏幕坐标所在显示器的 DPI
+DpiAt(x, y) {
+    hMon := DllCall("MonitorFromPoint", "Int64", (y << 32) | (x & 0xFFFFFFFF), "UInt", 2, "Ptr")
+    if (DllCall("shcore\GetDpiForMonitor", "Ptr", hMon, "Int", 0, "UInt*", &dx := 0, "UInt*", &dy := 0) = 0 && dx)
+        return dx
+    return A_ScreenDPI
+}
+
+class WebWindow {
+    static byHwnd := Map()
+    static envPromise := ""
+    static uiDir := ""
+    static dataDir := ""
+    static iconPath := ""
+    static icons := ""
+
+    ; 任务栏 / Alt+Tab 显示 quickAI 图标，而不是 AutoHotkey 的 H
+    static SetIcon(hwnd) {
+        if !WebWindow.icons {
+            if (WebWindow.iconPath = "" || !FileExist(WebWindow.iconPath))
+                return
+            load := sz => DllCall("LoadImage", "Ptr", 0, "Str", WebWindow.iconPath, "UInt", 1, "Int", sz, "Int", sz, "UInt", 0x10, "Ptr")   ; IMAGE_ICON, LR_LOADFROMFILE
+            WebWindow.icons := [load(Round(16 * A_ScreenDPI / 96)), load(Round(32 * A_ScreenDPI / 96))]
+        }
+        ; 窗口此时还是隐藏的，直接调 API（AHK 的 SendMessage 找不到隐藏窗口）
+        DllCall("SendMessage", "Ptr", hwnd, "UInt", 0x80, "Ptr", 0, "Ptr", WebWindow.icons[1])   ; WM_SETICON ICON_SMALL
+        DllCall("SendMessage", "Ptr", hwnd, "UInt", 0x80, "Ptr", 1, "Ptr", WebWindow.icons[2])   ; ICON_BIG
+    }
+    ; 所有功能窗口统一宽度；高度从 START_H 起随内容增高，最高为工作区的 MAX_RATIO
+    static WIDTH := 560, START_H := 300, MIN_H := 240, MAX_RATIO := 0.8
+
+    ; 预先创建共享的 WebView2 环境（启动时调用一次，之后开窗更快）
+    static Warmup() {
+        if !WebWindow.envPromise
+            WebWindow.envPromise := WebView2.CreateEnvironmentAsync(0, WebWindow.dataDir)
+        return WebWindow.envPromise
+    }
+
+    __New(page, wDip, hDip, mx, my, title) {
+        EnablePerMonitorDpi()
+        this.scale := DpiAt(mx, my) / 96
+        this.ready := false
+        this.manualSize := false
+        this.queue := []
+        this.ctrl := ""
+        this.wv := ""
+        this.mx := mx, this.my := my
+        g := Gui("+AlwaysOnTop -Caption +Resize +MinSize320x240 -DPIScale", title)
+        g.BackColor := "FBFBFD"
+        this.gui := g
+        WebWindow.byHwnd[g.Hwnd] := this
+        WebWindow.SetIcon(g.Hwnd)
+        Frameless.Apply(g.Hwnd)
+        g.OnEvent("Size", (*) => (this.ctrl ? this.ctrl.Fill() : 0))
+        g.OnEvent("Close", (*) => this.Close())
+        g.Show("Hide w" Round(wDip * this.scale) " h" Round(hDip * this.scale))
+        this._Place()
+        g.Show()
+        WebWindow.Warmup()
+            .then(env => env.CreateCoreWebView2ControllerAsync(g.Hwnd))
+            .then(ctrl => this._OnController(ctrl, page))
+            .catch(e => this._OnFail(e))
+    }
+
+    _OnController(ctrl, page) {
+        if !this.gui {
+            ctrl.Close()
+            return
+        }
+        this.ctrl := ctrl
+        ; COREWEBVIEW2_COLOR {A,R,G,B} 按字节小端 = 0xBBGGRRAA
+        ctrl.DefaultBackgroundColor := 0xFDFBFBFF
+        wv := ctrl.CoreWebView2
+        this.wv := wv
+        s := wv.Settings
+        s.AreDevToolsEnabled := false
+        s.IsStatusBarEnabled := false
+        s.IsZoomControlEnabled := false
+        s.AreBrowserAcceleratorKeysEnabled := false
+        wv.SetVirtualHostNameToFolderMapping("quickai.ui", WebWindow.uiDir, 1)
+        this.msgToken := wv.add_WebMessageReceived((sender, args) => this._OnRaw(args.WebMessageAsJson))
+        wv.Navigate("https://quickai.ui/" page)
+        ctrl.Fill()
+        ctrl.MoveFocus(0)
+    }
+
+    _OnFail(e) {
+        msg := IsObject(e) && e.HasProp("Message") ? e.Message : String(e)
+        if this.gui
+            MsgBox("无法创建界面（WebView2）：`n" msg "`n`n请确认已安装 Microsoft Edge WebView2 Runtime。", "quickAI", "Icon!")
+        this.Close()
+    }
+
+    Post(obj) {
+        if !this.ready {
+            this.queue.Push(obj)
+            return
+        }
+        try this.wv.PostWebMessageAsJson(Json.Stringify(obj))
+    }
+
+    _OnRaw(raw) {
+        ; 在 COM 回调里不做重活，交给下一个消息循环（注意：AHK 不区分大小写，参数不能叫 json）
+        SetTimer(() => this._OnMessage(raw), -1)
+    }
+
+    _OnMessage(raw) {
+        if !this.gui
+            return
+        try m := Json.Parse(raw)
+        catch
+            return
+        t := m.Get("type", "")
+        switch t {
+            case "ready":
+                this.ready := true
+                q := this.queue, this.queue := []
+                for x in q
+                    this.Post(x)
+            case "close":
+                this.Close()
+            case "minimize":
+                this.gui.Minimize()
+            case "drag":
+                DllCall("ReleaseCapture")
+                PostMessage(0xA1, 2, 0, , "ahk_id " this.gui.Hwnd)   ; WM_NCLBUTTONDOWN, HTCAPTION
+            case "resize":
+                edges := Map("n", 12, "s", 15, "w", 10, "e", 11, "nw", 13, "ne", 14, "sw", 16, "se", 17)
+                if edges.Has(m.Get("edge", "")) {
+                    this.manualSize := true
+                    DllCall("ReleaseCapture")
+                    PostMessage(0xA1, edges[m["edge"]], 0, , "ahk_id " this.gui.Hwnd)
+                }
+            case "copy":
+                A_Clipboard := m.Get("text", "")
+            case "size":
+                this._FitHeight(m["h"])
+            case "jserror":
+                try FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") "  [page] " m.Get("message", "") "`n"
+                    , EnvGet("LOCALAPPDATA") "\quickAI\error.log", "UTF-8")
+            default:
+                this.OnMessage(m)
+        }
+    }
+
+    OnMessage(m) {
+    }
+
+    ; 页面上报内容的自然高度（CSS 像素），窗口随之伸缩，不超过工作区的 80%
+    _FitHeight(hCss) {
+        if this.manualSize
+            return
+        this._WorkArea(&l, &t, &r, &b)
+        h := Round(hCss * this.scale)
+        h := Max(Round(WebWindow.MIN_H * this.scale), Min(h, Round((b - t) * WebWindow.MAX_RATIO)))
+        WinGetPos(&x, &y, &w, &oh, "ahk_id " this.gui.Hwnd)
+        if (Abs(h - oh) < 2)
+            return
+        if (y + h > b)
+            y := Max(t, b - h)
+        WinMove(x, y, w, h, "ahk_id " this.gui.Hwnd)
+    }
+
+    _WorkArea(&l, &t, &r, &b) {
+        l := 0, t := 0, r := A_ScreenWidth, b := A_ScreenHeight
+        loop MonitorGetCount() {
+            MonitorGet(A_Index, &ml, &mt, &mr, &mb)
+            if (this.mx >= ml && this.mx < mr && this.my >= mt && this.my < mb) {
+                MonitorGetWorkArea(A_Index, &l, &t, &r, &b)
+                return
+            }
+        }
+        MonitorGetWorkArea(MonitorGetPrimary(), &l, &t, &r, &b)
+    }
+
+    _Place() {
+        prev := DetectHiddenWindows(true)
+        WinGetPos(, , &w, &h, "ahk_id " this.gui.Hwnd)
+        this._WorkArea(&l, &t, &r, &b)
+        x := this.mx + 16, y := this.my + 16
+        if (x + w > r)
+            x := this.mx - w - 16
+        if (y + h > b)
+            y := this.my - h - 16
+        x := Max(l, Min(x, r - w)), y := Max(t, Min(y, b - h))
+        WinMove(x, y, , , "ahk_id " this.gui.Hwnd)
+        DetectHiddenWindows(prev)
+    }
+
+    Close() {
+        if !this.gui
+            return
+        this.OnClose()
+        g := this.gui
+        this.gui := ""
+        WebWindow.byHwnd.Delete(g.Hwnd)
+        Frameless.Remove(g.Hwnd)
+        if this.ctrl
+            try this.ctrl.Close()
+        this.ctrl := "", this.wv := ""
+        g.Destroy()
+    }
+
+    OnClose() {
+    }
+
+    ; 去掉标题栏/边框的非客户区，但保留 WS_THICKFRAME 带来的系统阴影
+    static NcCalcSize(wParam, lParam, msg, hwnd) {
+        if (wParam && Frameless.hwnds.Has(hwnd))
+            return 0
+    }
+
+    ; 窗口被拖到另一块缩放不同的屏幕：按系统建议的位置/大小调整，并让网页重新铺满
+    static OnDpiChanged(wParam, lParam, msg, hwnd) {
+        if !WebWindow.byHwnd.Has(hwnd)
+            return
+        w := WebWindow.byHwnd[hwnd]
+        w.scale := (wParam & 0xFFFF) / 96
+        x := NumGet(lParam, 0, "Int"), y := NumGet(lParam, 4, "Int")
+        r := NumGet(lParam, 8, "Int"), b := NumGet(lParam, 12, "Int")
+        DllCall("SetWindowPos", "Ptr", hwnd, "Ptr", 0, "Int", x, "Int", y, "Int", r - x, "Int", b - y, "UInt", 0x14)
+        if w.ctrl
+            try w.ctrl.Fill()
+        return 0
+    }
+
+    ; 分辨率 / 显示器配置变化：所有窗口的网页重新铺满
+    static RefitAll(*) {
+        for hwnd, w in WebWindow.byHwnd
+            if w.ctrl
+                try w.ctrl.Fill()
+    }
+}
+OnMessage(0x83, (w, l, m, h) => WebWindow.NcCalcSize(w, l, m, h))   ; WM_NCCALCSIZE
+OnMessage(0x02E0, (w, l, m, h) => WebWindow.OnDpiChanged(w, l, m, h))   ; WM_DPICHANGED：拖到另一块屏幕
+OnMessage(0x7E, (*) => WebWindow.RefitAll())                         ; WM_DISPLAYCHANGE：分辨率 / 显示器变化
+
+; 无边框窗口：WS_THICKFRAME 提供系统阴影，WM_NCCALCSIZE 返回 0 去掉边框；Win11 圆角
+class Frameless {
+    static hwnds := Map()
+    static Apply(hwnd) {
+        Frameless.hwnds[hwnd] := true
+        DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", hwnd, "UInt", 33, "Int*", 2, "UInt", 4)
+        ; 触发一次 WM_NCCALCSIZE：SWP_FRAMECHANGED|NOMOVE|NOSIZE|NOZORDER|NOACTIVATE
+        DllCall("SetWindowPos", "Ptr", hwnd, "Ptr", 0, "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", 0x37)
+    }
+    static Remove(hwnd) => Frameless.hwnds.Delete(hwnd)
+}
+
+; ---------- 单次动作结果窗口 ----------
+; 每次调用用一个独立的 claude 会话（优先取预热好的待命进程），边生成边显示
+class WebResultWindow extends WebWindow {
+    __New(app, action, text, mx, my) {
+        app := app.Snapshot()
+        this.app := app, this.action := action, this.text := text
+        this.sess := ""
+        super.__New("result.html", WebWindow.WIDTH, WebWindow.START_H, mx, my, action.title)
+        this.Post(Map("type", "init", "title", action.title, "provider", app.cfg.provider, "busyText", action.busyText
+            , "source", SubStr(Trim(text, " `t`r`n"), 1, 4000), "sourceLabel", action.sourceLabel
+            , "resultLabel", action.resultLabel, "copyLabel", action.copyLabel))
+        this.Run()
+    }
+
+    Run() {
+        this._DropSession()
+        a := this.action
+        stdin := InStr(a.prompt, "{text}") ? FillTemplate(a.prompt, Map("text", this.text)) : a.prompt "`n`n" this.text
+        t0 := A_TickCount
+        this.sess := this.app.NewSession(a)
+        this.sess.Ask(stdin, this.app.cfg.timeoutSec
+            , (d) => this.Post(Map("type", "delta", "text", d))
+            , (r) => this._Done(r, t0))
+    }
+
+    _Done(r, t0) {
+        this._DropSession()
+        if !this.gui
+            return
+        this.Post(Map("type", "result", "ok", r.ok ? 1 : 0, "text", Trim(r.text, "`r`n"), "error", r.error
+            , "secs", Round((A_TickCount - t0) / 1000, 1)))
+    }
+
+    _DropSession() {
+        if this.sess
+            this.sess.Close()   ; 单次会话，用完即关
+        this.sess := ""
+    }
+
+    OnMessage(m) {
+        if (m["type"] = "regenerate") {
+            this.Post(Map("type", "busy"))
+            this.Run()
+        }
+    }
+
+    OnClose() {
+        this._DropSession()
+    }
+}
+
+; ---------- 多轮聊天窗口 ----------
+; 整个窗口共用一个常驻 claude 进程：后续每一轮都不用重新启动；进程意外退出时用 --resume 续上
+class WebChatWindow extends WebWindow {
+    __New(app, action, selText, mx, my) {
+        app := app.Snapshot()
+        this.app := app, this.action := action, this.selText := selText
+        this.contextPending := Trim(selText, " `t`r`n") != ""
+        this.sessionId := ""
+        this.busy := false
+        this.pendingShot := ""
+        ; 打开窗口时就取好进程：你打字的这段时间它正好完成启动
+        this.sess := app.NewSession(action)
+        super.__New("chat.html", WebWindow.WIDTH, WebWindow.START_H, mx, my, action.title)
+        this.Post(Map("type", "init", "title", action.title, "provider", app.cfg.provider, "busyText", action.busyText
+            , "context", this.contextPending ? SubStr(Trim(selText, " `t`r`n"), 1, 20000) : ""))
+    }
+
+    OnMessage(m) {
+        if this.busy
+            return
+        if (m["type"] = "snip") {
+            this._Snip()
+            return
+        }
+        if (m["type"] = "removeImage") {
+            this.pendingShot := ""
+            return
+        }
+        if (m["type"] != "send")
+            return
+        q := m.Get("text", "")
+        if this.contextPending
+            msg := FillTemplate(this.action.prompt != "" ? this.action.prompt : "{text}`n`n{input}"
+                , Map("text", this.selText, "input", q))
+        else
+            msg := q
+        if (!this.sess || !this.sess.Alive()) {
+            if this.sess
+                this.sess.Close()
+            args := this.app.ArgsFor(this.action)
+            if (this.sessionId != "")
+                args .= " --resume " this.sessionId
+            this.sess := this.app.NewSession(this.action, this.sessionId)
+        }
+        if this.pendingShot {
+            msg := [Map("type", "image", "source", Map("type", "base64", "media_type", "image/png", "data", this.pendingShot.b64)), Map("type", "text", "text", msg)]
+            this.pendingShot := ""
+        }
+        this.busy := true
+        this.sess.Ask(msg, this.app.cfg.timeoutSec
+            , (d) => this.Post(Map("type", "delta", "text", d))
+            , (r) => this._OnReply(r))
+    }
+
+    _Snip() {
+        if this.busy
+            return
+        g := this.gui
+        g.Hide()
+        shot := ""
+        try shot := ScreenSnip.Capture()
+        catch as e
+            this.Post(Map("type", "notice", "text", "Screenshot failed: " e.Message))
+        if !this.gui
+            return
+        g.Show()
+        try WinActivate(g)
+        if this.ctrl
+            try this.ctrl.MoveFocus(0)
+        if shot {
+            if (shot.bytes > 3600000) {
+                this.Post(Map("type", "notice", "text", "截图太大，请框选更小的区域。"))
+            } else {
+                this.pendingShot := shot
+                this.Post(Map("type", "attachment", "src", "data:image/png;base64," shot.b64))
+            }
+        }
+        this.Post(Map("type", "focus"))
+    }
+
+    _OnReply(r) {
+        this.busy := false
+        if !this.gui
+            return
+        if r.ok {
+            if (r.sessionId != "")
+                this.sessionId := r.sessionId
+            this.contextPending := false
+        } else if (this.sess && !this.sess.Alive()) {
+            this.sess.Close()   ; 下次发送时重新启动（带 --resume）
+            this.sess := ""
+        }
+        this.Post(Map("type", "reply", "ok", r.ok ? 1 : 0, "text", Trim(r.text, "`r`n"), "error", r.error))
+    }
+
+    OnClose() {
+        if this.sess
+            this.sess.Close()
+        this.sess := ""
+    }
+}
+
+; ---------- 翻译窗口 ----------
+; 像聊天窗口一样可以连续发送句子；选中的原文作为第一条，默认折叠；可框选截图翻译。
+; 整个窗口共用一个常驻 claude 进程；连续发送时按顺序排队，一条译完再译下一条
+class WebTranslateWindow extends WebWindow {
+    __New(app, action, selText, mx, my) {
+        app := app.Snapshot()
+        this.app := app, this.action := action
+        this.sessionId := ""
+        this.busy := false
+        this.pending := []   ; 待发送的消息内容（字符串或 content 数组）
+        this.primed := false ; 翻译规则（prompt.md）是否已经发过
+        this.sess := app.NewSession(action)
+        super.__New("translate.html", WebWindow.WIDTH, WebWindow.START_H, mx, my, action.title)
+        sel := Trim(selText, " `t`r`n")
+        this.Post(Map("type", "init", "title", action.title, "provider", app.cfg.provider, "busyText", action.busyText
+            , "context", SubStr(sel, 1, 20000)))
+        if (sel != "")
+            this._Enqueue(this._TextContent(sel))
+    }
+
+    ; prompt.md 是整套翻译规则：只随第一条消息发送一次，之后的句子直接续写同一个对话
+    ; （兼容旧写法：含 {text} 的模板每条都套用）
+    _TextContent(t) {
+        p := this.action.prompt
+        if InStr(p, "{text}")
+            return FillTemplate(p, Map("text", t))
+        return this._Rules() t
+    }
+
+    _Rules() {
+        if (this.primed || this.action.prompt = "")
+            return ""
+        this.primed := true
+        return this.action.prompt "`n`n---`n以下是我的第一条消息：`n`n"
+    }
+
+    OnMessage(m) {
+        switch m["type"] {
+            case "send":
+                t := Trim(m.Get("text", ""), " `t`r`n")
+                if (t != "")
+                    this._Enqueue(this._TextContent(t))
+            case "snip":
+                this._Snip()
+        }
+    }
+
+    _Snip() {
+        g := this.gui
+        g.Hide()
+        try shot := ScreenSnip.Capture()
+        catch as e
+            shot := "", TrayTip("截图失败：" e.Message, "quickAI")
+        if !this.gui
+            return
+        g.Show()
+        try WinActivate(g)
+        if this.ctrl
+            try this.ctrl.MoveFocus(0)
+        if !shot {
+            this.Post(Map("type", "focus"))
+            return
+        }
+        if (shot.bytes > 3600000) {
+            this.Post(Map("type", "notice", "text", "截图太大（" Round(shot.bytes / 1048576, 1) " MB），请框选小一点的区域"))
+            return
+        }
+        this.Post(Map("type", "image", "src", "data:image/png;base64," shot.b64))
+        content := [Map("type", "image", "source", Map("type", "base64", "media_type", "image/png", "data", shot.b64))
+            , Map("type", "text", "text", this._Rules() this.action.imagePrompt)]
+        this._Enqueue(content)
+    }
+
+    _Enqueue(content) {
+        this.pending.Push(content)
+        if !this.busy
+            this._Next()
+    }
+
+    _Next() {
+        if (!this.gui || !this.pending.Length)
+            return
+        content := this.pending.RemoveAt(1)
+        if (!this.sess || !this.sess.Alive()) {
+            if this.sess
+                this.sess.Close()
+            args := this.app.ArgsFor(this.action)
+            if (this.sessionId != "")
+                args .= " --resume " this.sessionId
+            this.sess := this.app.NewSession(this.action, this.sessionId)
+        }
+        this.busy := true
+        this.sess.Ask(content, this.app.cfg.timeoutSec
+            , (d) => this.Post(Map("type", "delta", "text", d))
+            , (r) => this._OnReply(r))
+    }
+
+    _OnReply(r) {
+        this.busy := false
+        if !this.gui
+            return
+        if (r.ok && r.sessionId != "")
+            this.sessionId := r.sessionId
+        else if (!r.ok && this.sess && !this.sess.Alive()) {
+            this.sess.Close()
+            this.sess := ""
+            if (this.sessionId = "")
+                this.primed := false   ; 第一条就失败了：下一条重新带上规则
+        }
+        this.Post(Map("type", "reply", "ok", r.ok ? 1 : 0, "text", Trim(r.text, "`r`n"), "error", r.error))
+        this._Next()
+    }
+
+    OnClose() {
+        this.pending := []
+        if this.sess
+            this.sess.Close()
+        this.sess := ""
+    }
+}
+
+
+; Reuse the dictionary window for manual and automatic lookups.
+class WebDictionaryWindow extends WebWindow {
+    static current := ""
+
+    static Open(text, mx, my) {
+        if WebDictionaryWindow.current && WebDictionaryWindow.current.gui {
+            w := WebDictionaryWindow.current
+            WinActivate("ahk_id " w.gui.Hwnd)
+            w.Lookup(text)
+            return
+        }
+        WebDictionaryWindow.current := WebDictionaryWindow(text, mx, my)
+    }
+
+    static selectionKeys := ["~LButton Up", "~+Left Up", "~+Right Up", "~+Up Up", "~+Down Up"]
+
+    __New(text, mx, my) {
+        this.lastWord := ""
+        this.capturing := false
+        super.__New("dictionary.html", 440, 420, mx, my, "quickAI 查词")
+        this.selectionHook := ObjBindMethod(this, "SelectionChanged")
+        for key in WebDictionaryWindow.selectionKeys
+            Hotkey(key, this.selectionHook, "On")
+        this.Lookup(text)
+    }
+
+    Lookup(text) {
+        word := Trim(text, " `t`r`n" Chr(34) "“”.,;:!?()[]{}")
+        if !RegExMatch(word, "i)^[a-z]+(?:['?-][a-z]+)*$")
+            return
+        this.lastWord := StrLower(word)
+        this.Post(Map("type", "lookup", "word", word))
+    }
+
+    static IsTerminal(hwnd) {
+        window := "ahk_id " hwnd
+        try {
+            if RegExMatch(WinGetClass(window), "i)^(ConsoleWindowClass|CASCADIA_HOSTING_WINDOW_CLASS|VirtualConsoleClass)$")
+                return true
+            return RegExMatch(WinGetProcessName(window), "i)^(WindowsTerminal|WindowsTerminalPreview|OpenConsole|conhost|powershell|powershell_ise|pwsh|cmd|mintty|wezterm-gui|alacritty|ConEmu64|ConEmu|Tabby|Hyper)\.exe$")
+        } catch TargetError {
+            return true
+        }
+    }
+
+    SelectionChanged(*) {
+        if !this.gui || this.capturing || !App.TriggerAllowed()
+            return
+        target := WinExist("A")
+        if !target || WebWindow.byHwnd.Has(target) || WebDictionaryWindow.IsTerminal(target)
+            return
+        if GetKeyState("Ctrl", "P") || GetKeyState("Alt", "P")
+            return
+        this.capturing := true
+        try {
+            ; Let the click or Shift selection finish before copying.
+            Sleep(100)
+            if !this.gui || WinExist("A") != target || GetKeyState("Ctrl", "P") || GetKeyState("Alt", "P")
+                return
+            saved := ClipboardAll()
+            if !this.gui || WinExist("A") != target
+                return
+            A_Clipboard := ""
+            try {
+                if WinExist("A") != target
+                    return
+                Send("^c")
+                if ClipWait(0.25) && this.gui && WinExist("A") = target {
+                    word := Trim(A_Clipboard, " `t`r`n")
+                    if StrLower(word) != this.lastWord
+                        this.Lookup(word)
+                }
+            } finally {
+                A_Clipboard := saved
+            }
+        } finally {
+            this.capturing := false
+        }
+    }
+
+    OnClose() {
+        for key in WebDictionaryWindow.selectionKeys
+            try Hotkey(key, "Off")
+        WebDictionaryWindow.current := ""
+    }
+}

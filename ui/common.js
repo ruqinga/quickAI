@@ -1,0 +1,83 @@
+﻿// 与 AutoHotkey 宿主通信
+const host = {
+  send(type, data = {}) { window.chrome?.webview?.postMessage({ type, ...data }); },
+  on(fn) {
+    window.chrome?.webview?.addEventListener('message', e => {
+      try { fn(e.data); } catch (err) { host.send('jserror', { message: String(err && err.stack || err) }); }
+    });
+  },
+};
+window.addEventListener('error', e => host.send('jserror', { message: e.message + ' @' + e.lineno }));
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// 顶栏：拖动窗口、红绿灯
+function wireTopBar() {
+  const top = document.querySelector('.top');
+  top.addEventListener('mousedown', e => {
+    if (e.button === 0 && !e.target.closest('.dots, button')) host.send('drag');
+  });
+  const [close, min] = document.querySelectorAll('.dots i');
+  close.addEventListener('click', () => host.send('close'));
+  min.addEventListener('click', () => host.send('minimize'));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') host.send('close'); });
+  document.addEventListener('contextmenu', e => { if (!e.target.closest('.selectable, textarea')) e.preventDefault(); });
+}
+
+// 极简 markdown：代码块、行内代码、粗体、斜体、标题、列表、引用
+function md(src) {
+  const blocks = [];
+  let s = String(src ?? '').replace(/\r\n/g, '\n').replace(/```[^\n]*\n([\s\S]*?)```/g, (_, code) => {
+    blocks.push('<pre><code>' + esc(code.replace(/\n$/, '')) + '</code></pre>');
+    return '\u0000' + (blocks.length - 1) + '\u0000';
+  });
+  const inline = t => esc(t)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+  const out = [];
+  for (const para of s.split(/\n{2,}/)) {
+    const m = para.match(/^\u0000(\d+)\u0000$/);
+    if (m) { out.push(blocks[+m[1]]); continue; }
+    // 同一段里可能混着标题、普通行、列表、引用：按连续的同类行分组
+    let kind = '', buf = [], ordered = false;
+    const flush = () => {
+      if (!buf.length) return;
+      if (kind === 'li') out.push((ordered ? '<ol>' : '<ul>') + buf.map(l => '<li>' + inline(l) + '</li>').join('') + (ordered ? '</ol>' : '</ul>'));
+      else if (kind === 'q') out.push('<blockquote>' + buf.map(inline).join('<br>') + '</blockquote>');
+      else out.push('<p>' + buf.map(inline).join('<br>') + '</p>');
+      buf = [];
+    };
+    for (const l of para.split('\n')) {
+      let k = 'p', t = l, lm;
+      if ((lm = l.match(/^\s*([-*+]|\d+[.)])\s+(.*)$/))) { k = 'li'; t = lm[2]; }
+      else if (/^>\s?/.test(l)) { k = 'q'; t = l.replace(/^>\s?/, ''); }
+      else if (/^#{1,4}\s/.test(l)) { flush(); kind = ''; out.push('<h3>' + inline(l.replace(/^#{1,4}\s+/, '')) + '</h3>'); continue; }
+      if (k !== kind) { flush(); kind = k; if (k === 'li') ordered = /\d/.test(lm[1]); }
+      buf.push(t);
+    }
+    flush();
+  }
+  return out.join('').replace(/\u0000(\d+)\u0000/g, (_, i) => blocks[+i]);
+}
+
+function timer(el, prefix) {
+  const t0 = Date.now();
+  const tick = () => { el.textContent = prefix + ' ' + Math.floor((Date.now() - t0) / 1000) + ' 秒'; };
+  tick();
+  const id = setInterval(tick, 1000);
+  return () => clearInterval(id);
+}
+
+// Native resize handles remain reachable above the WebView content.
+document.addEventListener('DOMContentLoaded', () => {
+  for (const edge of ['n','s','w','e','nw','ne','sw','se']) {
+    const handle = document.createElement('div');
+    handle.className = 'resize-handle resize-' + edge;
+    handle.addEventListener('mousedown', e => {
+      if (e.button !== 0) return;
+      e.preventDefault(); e.stopPropagation(); host.send('resize', {edge});
+    });
+    document.body.append(handle);
+  }
+});

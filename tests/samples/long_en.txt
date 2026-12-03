@@ -1,0 +1,39 @@
+Subject: Quarterly Research Operations Update — Q3 Summary and Q4 Plans
+
+Dear colleagues,
+
+I hope this message finds you well. As we close out the third quarter, I want to share a comprehensive update on where our research operations stand, what we accomplished, the challenges we encountered, and what we are planning for the remainder of the year. This is a long email, so I have organized it into sections; feel free to jump to whichever parts are most relevant to your work.
+
+1. Data infrastructure
+
+Over the past three months, the infrastructure team migrated roughly 85 percent of our legacy datasets from the on-premise storage cluster to the new cloud data lake. The migration was more complicated than anticipated, mostly because a number of older files used inconsistent naming conventions and undocumented encodings. We wrote a set of validation scripts that compare row counts, checksums, and schema definitions before and after each transfer. So far, we have found only three discrepancies, all of which were traced back to corrupted source files rather than errors in the migration itself. The remaining 15 percent of the data, which mainly consists of large imaging archives, will be moved in October once the additional bandwidth allocation is approved.
+
+2. Survey program
+
+Our longitudinal household survey reached its fourth wave in August. Response rates held steady at 71 percent, which is slightly above our target of 68 percent. We introduced a shorter mobile-friendly version of the questionnaire, and early analysis suggests that it reduced the median completion time from 34 minutes to 22 minutes without a measurable drop in data quality. However, we did notice a modest increase in item non-response on the income questions among younger respondents, and the methods group is currently investigating whether this is related to the new layout or to broader trends.
+
+3. Publications and presentations
+
+Team members submitted seven manuscripts this quarter, two of which have already been accepted with minor revisions. We also presented at four international conferences, including a well-attended panel on reproducible workflows in the social sciences. I want to especially thank everyone who volunteered to review internal drafts; the feedback cycle has become noticeably faster and more constructive since we adopted the shared review checklist.
+
+4. Budget and staffing
+
+We remain within budget for the year, although travel costs were about 12 percent higher than projected due to rising airfare. Two new research assistants joined in July, and we are finalizing the hiring process for a data engineer, who we expect to start in November. Because of these additions, office space has become tight, so facilities has agreed to convert the small meeting room on the third floor into a shared workspace with four desks.
+
+5. Challenges
+
+The most significant challenge this quarter was the delay in obtaining ethics approval for the new interview study. The review board requested additional details about data anonymization and storage, which required us to revise the protocol twice. The study is now approved, but the fieldwork timeline has shifted by about six weeks. We are also seeing increasing demands on the computing cluster, with queue times during peak hours sometimes exceeding two hours. We have asked the IT department to evaluate options for expanding capacity or introducing a fair-share scheduling policy.
+
+6. Plans for Q4
+
+Looking ahead, our priorities for the fourth quarter are as follows. First, complete the data migration and decommission the old storage cluster by mid-December. Second, launch the interview study fieldwork and conduct at least forty interviews before the holiday break. Third, release a cleaned public-use version of the survey data from waves one through three, along with updated documentation and a codebook. Fourth, organize an internal workshop on version control and literate programming, aimed particularly at newer team members. Finally, prepare the annual report for our funders, which is due on January 15.
+
+7. Requests
+
+To keep things running smoothly, I have a few requests. Please update your project entries in the tracking spreadsheet by the end of next week, including expected completion dates. If you are planning any conference travel in the first half of next year, let the administrative office know as soon as possible so that we can budget accordingly. And if you have ideas for the workshop topics, send them to Daniel, who has kindly agreed to coordinate the event.
+
+Thank you all for your hard work and dedication this quarter. It has been a demanding few months, but the progress we have made is genuinely impressive, and I am confident that we are well positioned for a strong finish to the year.
+
+Warm regards,
+Margaret Ellison
+Director of Research Operations

@@ -1,0 +1,12 @@
+Hi Dr. Chen,
+
+Thanks for sending over the revised manuscript. I've gone through the "Methods" section and have a few comments:
+
+1. Could you clarify how the Zotero-exported dataset was de-duplicated?
+2. The sample size in Table 2 (n = 1,024) doesn't match the abstract (n = 1,042).
+
+Also, our team at Northwind Analytics would like to schedule a quick call next Tuesday at 10:00 AM EST to discuss the Azure deployment. Let me know if that works for you.
+
+Best regards,
+Sarah O'Connor
+Senior Data Scientist, Northwind Analytics

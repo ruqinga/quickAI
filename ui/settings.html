@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>quickAI 设置</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  body { background: #f5f5f7; }
+  .top { background: var(--panel); }
+  main { flex: 1; min-height: 0; padding: 18px 22px 8px; }
+
+  h2 { font-size: 11px; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; color: var(--sub);
+    margin: 18px 4px 8px; }
+  main > h2:first-child { margin-top: 0; }
+  section h2 { margin-top: 22px; }
+
+  /* 分组卡片：每行左边是名称和说明，右边是控件 */
+  .group { background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .row { display: flex; align-items: center; gap: 14px; padding: 11px 16px; min-height: 48px; }
+  .row + .row { border-top: 1px solid #eeeff2; }
+  .row .name { flex: 1; min-width: 0; font-size: 13px; }
+  .row .name small { display: block; color: var(--sub); font-size: 11.5px; line-height: 1.45; margin-top: 1px; }
+  .row.stack { flex-direction: column; align-items: stretch; gap: 7px; }
+  .row.stack .name { flex: none; }
+
+  /* 引擎选择 */
+  .engines { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .engine { position: relative; text-align: left; border: 1.5px solid var(--line); background: #fff; border-radius: 12px;
+    padding: 12px 14px 11px; transition: border-color .12s, box-shadow .12s; }
+  .engine:hover { border-color: #c9ccd3; }
+  .engine.on { border-color: var(--accent); box-shadow: 0 0 0 3px #007aff1a; }
+  .engine b { display: block; font-size: 13.5px; font-weight: 650; }
+  .engine span { display: block; font-size: 11px; color: var(--sub); line-height: 1.45; margin-top: 2px; }
+  .engine .state { position: absolute; top: 12px; right: 12px; width: 8px; height: 8px; border-radius: 50%; background: #c9ccd3; }
+  .engine .state.ok { background: var(--ok); }
+  .engine .state.bad { background: #f0a43a; }
+
+  input[type=text], input[type=password], input[type=number], select {
+    font: inherit; font-size: 12.5px; color: var(--ink); background: #fff;
+    border: 1px solid var(--line); border-radius: 7px; padding: 5px 9px; height: 30px; outline: none;
+    transition: border-color .12s, box-shadow .12s; user-select: text; }
+  input:focus, select:focus { border-color: #007aff88; box-shadow: 0 0 0 3px #007aff1a; }
+  input.mono { font-family: "Cascadia Code", Consolas, monospace; font-size: 12px; }
+  .field { display: flex; gap: 8px; }
+  .field input { flex: 1; min-width: 0; }
+  .field .btn { flex: none; height: 30px; padding: 0 12px; }
+  .num { width: 92px; text-align: right; }
+  .unit { color: var(--sub); font-size: 12px; margin-left: -6px; }
+  .hint { font-size: 11.5px; color: var(--sub); display: flex; align-items: center; gap: 6px; min-height: 18px; word-break: break-all; }
+  .hint.ok { color: #23804f; }
+  .hint.bad { color: #b4661a; }
+  .hint.err { color: var(--danger); }
+  .hint .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+
+  /* 分段选择 */
+  .seg { display: inline-flex; background: #eeeff2; border-radius: 8px; padding: 2px; }
+  .seg button { border: 0; background: none; border-radius: 6px; padding: 3px 12px; font-size: 12px; color: var(--ink); }
+  .seg button.on { background: #fff; box-shadow: 0 1px 2px #0000001f; font-weight: 600; }
+
+  /* 开关 */
+  .switch { position: relative; width: 38px; height: 22px; flex: none; }
+  .switch input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+  .switch i { position: absolute; inset: 0; border-radius: 11px; background: #dfe1e6; transition: background .15s; pointer-events: none; }
+  .switch i::after { content: ''; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%;
+    background: #fff; box-shadow: 0 1px 3px #0000003a; transition: transform .15s; }
+  .switch input:checked + i { background: var(--ok); }
+  .switch input:checked + i::after { transform: translateX(16px); }
+  .switch input:focus-visible + i { outline: 2px solid #007aff66; outline-offset: 2px; }
+
+  .eye { border: 0; background: none; color: var(--sub); font-size: 12px; padding: 0 4px; }
+  .eye:hover { color: var(--accent); }
+  details summary { cursor: pointer; font-size: 12px; color: var(--sub); list-style: none; padding: 9px 16px; border-top: 1px solid #eeeff2; }
+  details summary::-webkit-details-marker { display: none; }
+  details summary::before { content: '›'; display: inline-block; margin-right: 6px; transition: transform .12s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  details summary:hover { color: var(--ink); }
+  a.link { color: var(--accent); text-decoration: none; cursor: pointer; }
+  a.link:hover { text-decoration: underline; }
+
+  footer { flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 22px 14px; border-top: 1px solid var(--line); background: var(--panel); }
+  footer .msg { flex: 1; font-size: 12px; color: var(--danger); min-width: 0; }
+  footer .links { font-size: 11.5px; color: var(--sub); }
+  footer .btn { min-width: 76px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+  <div class="top">
+    <span class="dots"><i title="关闭">×</i><i title="最小化">−</i><i></i></span>
+    <span class="label">设置</span>
+    <span class="brand"><img src="logo.svg" alt="">quickAI</span>
+  </div>
+
+  <main id="main" class="scroll">
+    <h2>AI 引擎</h2>
+    <div class="engines" role="radiogroup" aria-label="AI 引擎">
+      <button class="engine" data-engine="claude" role="radio"><i class="state" id="st-claude"></i><b>Claude</b><span>本机 Claude Code CLI</span></button>
+      <button class="engine" data-engine="codex" role="radio"><i class="state" id="st-codex"></i><b>Codex</b><span>本机 Codex CLI</span></button>
+      <button class="engine" data-engine="deepseek" role="radio"><i class="state" id="st-deepseek"></i><b>DeepSeek</b><span>API Key，无需安装 CLI</span></button>
+    </div>
+    <p class="hint" style="margin:8px 4px 0">切换后对新打开的窗口生效，已打开的对话保持原引擎。</p>
+
+    <!-- Claude -->
+    <section data-panel="claude">
+      <h2>Claude</h2>
+      <div class="group">
+        <div class="row stack">
+          <div class="name">程序路径<small>留空自动检测（PATH、~/.local/bin、npm、winget、scoop）</small></div>
+          <div class="field"><input type="text" class="mono" id="ClaudePath" placeholder="自动检测" spellcheck="false"><button class="btn" data-browse="claude">浏览…</button></div>
+          <div class="hint" id="hint-claude"></div>
+        </div>
+        <div class="row">
+          <div class="name">预热加速<small>后台常驻一个 claude 进程，首字快 2~4 秒，约占 200 MB 内存</small></div>
+          <label class="switch"><input type="checkbox" id="Warm"><i></i></label>
+        </div>
+        <details>
+          <summary>高级：命令行参数</summary>
+          <div class="row stack" style="border-top:0;padding-top:0">
+            <input type="text" class="mono" id="ExtraArgs" spellcheck="false">
+            <div class="hint">默认 <code>--tools "" --safe-mode --model sonnet</code>：不给工具、不加载插件，回复更快更干净。</div>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <!-- Codex -->
+    <section data-panel="codex">
+      <h2>Codex</h2>
+      <div class="group">
+        <div class="row stack">
+          <div class="name">程序路径<small>留空自动检测；需先在终端运行 <code>codex login</code></small></div>
+          <div class="field"><input type="text" class="mono" id="CodexPath" placeholder="自动检测" spellcheck="false"><button class="btn" data-browse="codex">浏览…</button></div>
+          <div class="hint" id="hint-codex"></div>
+        </div>
+        <div class="row">
+          <div class="name">模型<small>留空使用 Codex CLI 的默认模型</small></div>
+          <input type="text" class="mono" id="CodexModel" placeholder="默认" spellcheck="false" style="width:200px">
+        </div>
+      </div>
+    </section>
+
+    <!-- DeepSeek -->
+    <section data-panel="deepseek">
+      <h2>DeepSeek</h2>
+      <div class="group">
+        <div class="row stack">
+          <div class="name">API Key<small>在 <a class="link" id="ds-site">platform.deepseek.com</a> 创建。保存在本机 actions.ini（不会提交到 git）</small></div>
+          <div class="field">
+            <input type="password" class="mono" id="DeepSeekApiKey" placeholder="sk-…" spellcheck="false" autocomplete="off">
+            <button class="eye" id="eye" title="显示 / 隐藏">显示</button>
+            <button class="btn" id="test">测试连接</button>
+          </div>
+          <div class="hint" id="hint-deepseek"></div>
+        </div>
+        <div class="row">
+          <div class="name">模型<small id="model-desc"></small></div>
+          <select id="ds-model-pick" style="width:200px">
+            <option value="deepseek-chat">deepseek-chat · 快速</option>
+            <option value="deepseek-reasoner">deepseek-reasoner · 推理</option>
+            <option value="custom">自定义…</option>
+          </select>
+        </div>
+        <div class="row" id="ds-custom-row" hidden>
+          <div class="name">自定义模型名</div>
+          <input type="text" class="mono" id="DeepSeekModel" spellcheck="false" style="width:200px">
+        </div>
+        <details>
+          <summary>高级：接口地址</summary>
+          <div class="row stack" style="border-top:0;padding-top:0">
+            <input type="text" class="mono" id="DeepSeekBaseUrl" placeholder="https://api.deepseek.com" spellcheck="false">
+            <div class="hint">任何 OpenAI 兼容接口都可以（请求 <code>/chat/completions</code>）。截图功能需要支持图片的引擎，DeepSeek 暂不支持。</div>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <h2>触发方式</h2>
+    <div class="group">
+      <div class="row">
+        <div class="name">长按右键弹出轮盘</div>
+        <label class="switch"><input type="checkbox" id="EnableLongPress"><i></i></label>
+      </div>
+      <div class="row">
+        <div class="name">长按时长<small>按住多久算长按；短于此时间仍是普通右键</small></div>
+        <input type="number" class="num" id="LongPressMs" min="100" max="2000" step="50"><span class="unit">毫秒</span>
+      </div>
+      <div class="row">
+        <div class="name">Ctrl + 右键立即弹出<small>触控板：按住 Ctrl，双指轻点</small></div>
+        <label class="switch"><input type="checkbox" id="EnableCtrlRButton"><i></i></label>
+      </div>
+      <div class="row">
+        <div class="name">键盘快捷键<small>点输入框后直接按组合键；Backspace 清空 = 不启用</small></div>
+        <input type="text" id="hk-view" readonly placeholder="未启用" style="width:150px;text-align:center;cursor:pointer">
+      </div>
+      <div class="row">
+        <div class="name">菜单样式</div>
+        <div class="seg" id="MenuStyle"><button data-v="wheel">轮盘</button><button data-v="list">列表</button></div>
+      </div>
+    </div>
+
+    <h2>通用</h2>
+    <div class="group">
+      <div class="row">
+        <div class="name">单次调用超时</div>
+        <input type="number" class="num" id="TimeoutSec" min="10" max="1800" step="10"><span class="unit">秒</span>
+      </div>
+      <div class="row">
+        <div class="name">开机自启</div>
+        <label class="switch"><input type="checkbox" id="startup"><i></i></label>
+      </div>
+      <div class="row">
+        <div class="name">功能模块<small>每个功能是 modules 下的一个文件夹（提示词在 prompt.md）</small></div>
+        <button class="btn" id="open-modules">打开文件夹</button>
+      </div>
+    </div>
+    <div style="height:10px"></div>
+  </main>
+
+  <footer>
+    <span class="msg" id="msg"></span>
+    <span class="links"><a class="link" id="open-config">编辑配置文件</a></span>
+    <button class="btn" id="cancel">取消</button>
+    <button class="btn primary" id="save">保存</button>
+  </footer>
+
+<script src="common.js"></script>
+<script>
+  wireTopBar();
+  const main = $('main');
+  let engine = 'claude', envKey = false, keyHotkey = '', detectTimer = 0;
+  const MODELS = { 'deepseek-chat': '通用对话与翻译，速度快', 'deepseek-reasoner': '先思考再回答，更慢但更严谨（思考过程不显示）' };
+
+  function reportSize() {
+    requestAnimationFrame(() => {
+      const natural = window.innerHeight - main.clientHeight + main.scrollHeight;
+      host.send('size', { h: Math.ceil(natural) });
+    });
+  }
+
+  function setEngine(e) {
+    engine = e;
+    document.querySelectorAll('.engine').forEach(b => { b.classList.toggle('on', b.dataset.engine === e); b.setAttribute('aria-checked', b.dataset.engine === e); });
+    document.querySelectorAll('[data-panel]').forEach(p => p.hidden = p.dataset.panel !== e);
+    $('msg').textContent = '';
+    reportSize();
+  }
+
+  function setHint(id, cls, text) {
+    const h = $(id);
+    h.className = 'hint ' + cls;
+    h.innerHTML = text ? '<span class="dot"></span>' : '';
+    h.append(text || '');
+  }
+
+  function showDetect(d) {
+    for (const k of ['claude', 'codex']) {
+      const typed = $(k === 'claude' ? 'ClaudePath' : 'CodexPath').value.trim();
+      if (d[k]) setHint('hint-' + k, 'ok', (typed ? '已找到：' : '自动检测到：') + d[k]);
+      else setHint('hint-' + k, 'bad', typed ? '该路径不存在或不是程序文件' : '未检测到，请安装或手动指定路径');
+      $('st-' + k).className = 'state ' + (d[k] ? 'ok' : 'bad');
+    }
+  }
+
+  function showKeyState() {
+    const has = $('DeepSeekApiKey').value.trim() !== '';
+    if (has) setHint('hint-deepseek', '', '');
+    else if (envKey) setHint('hint-deepseek', 'ok', '未填写，将使用环境变量 DEEPSEEK_API_KEY');
+    else setHint('hint-deepseek', 'bad', '未填写 API Key');
+    $('st-deepseek').className = 'state ' + (has || envKey ? 'ok' : 'bad');
+  }
+
+  function syncModel() {
+    const v = $('ds-model-pick').value;
+    $('ds-custom-row').hidden = v !== 'custom';
+    if (v !== 'custom') $('DeepSeekModel').value = v;
+    $('model-desc').textContent = MODELS[v] || '填写接口支持的模型名';
+    reportSize();
+  }
+
+  // ---- 快捷键：按下组合键 → AHK 写法（^ Ctrl，! Alt，+ Shift，# Win）----
+  const KEYNAMES = { ' ': 'Space', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Escape: 'Esc' };
+  function hkToText(hk) {
+    if (!hk) return '';
+    const m = hk.match(/^([\^!+#]*)(.+)$/);
+    const mods = { '^': 'Ctrl', '!': 'Alt', '+': 'Shift', '#': 'Win' };
+    return [...m[1]].map(c => mods[c]).concat(m[2].length === 1 ? m[2].toUpperCase() : m[2]).join(' + ');
+  }
+  function showHotkey() { $('hk-view').value = hkToText(keyHotkey); }
+  $('hk-view').addEventListener('keydown', e => {
+    if (e.key === 'Tab') return;
+    e.preventDefault(); e.stopPropagation();
+    if (['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) return;
+    if ((e.key === 'Backspace' || e.key === 'Delete') && !e.ctrlKey && !e.altKey) { keyHotkey = ''; showHotkey(); return; }
+    if (e.key === 'Escape') { $('hk-view').blur(); return; }
+    if (!e.ctrlKey && !e.altKey && !e.metaKey) { $('hk-view').value = '需要 Ctrl / Alt / Win 组合'; setTimeout(showHotkey, 1200); return; }
+    let k = e.code.startsWith('Key') ? e.code.slice(3).toLowerCase() : e.code.startsWith('Digit') ? e.code.slice(5)
+      : /^F\d+$/.test(e.key) ? e.key : KEYNAMES[e.key] || (e.key.length === 1 ? e.key : '');
+    if (!k) return;
+    keyHotkey = (e.ctrlKey ? '^' : '') + (e.altKey ? '!' : '') + (e.shiftKey ? '+' : '') + (e.metaKey ? '#' : '') + k;
+    showHotkey();
+  });
+  $('hk-view').addEventListener('focus', () => $('hk-view').placeholder = '请按组合键…');
+  $('hk-view').addEventListener('blur', () => $('hk-view').placeholder = '未启用');
+
+  // ---- 事件 ----
+  document.querySelectorAll('.engine').forEach(b => b.onclick = () => setEngine(b.dataset.engine));
+  document.querySelectorAll('#MenuStyle button').forEach(b => b.onclick = () => setSeg(b.dataset.v));
+  function setSeg(v) { document.querySelectorAll('#MenuStyle button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); }
+  document.querySelectorAll('[data-browse]').forEach(b => b.onclick = () =>
+    host.send('browse', { engine: b.dataset.browse, current: $(b.dataset.browse === 'claude' ? 'ClaudePath' : 'CodexPath').value }));
+  for (const id of ['ClaudePath', 'CodexPath']) $(id).addEventListener('input', () => {
+    clearTimeout(detectTimer);
+    detectTimer = setTimeout(() => host.send('detect', { claude: $('ClaudePath').value, codex: $('CodexPath').value }), 500);
+  });
+  $('DeepSeekApiKey').addEventListener('input', showKeyState);
+  $('eye').onclick = () => { const k = $('DeepSeekApiKey'); const show = k.type === 'password'; k.type = show ? 'text' : 'password'; $('eye').textContent = show ? '隐藏' : '显示'; };
+  $('ds-model-pick').onchange = syncModel;
+  $('ds-site').onclick = () => host.send('openUrl');
+  $('test').onclick = () => {
+    $('test').disabled = true;
+    setHint('hint-deepseek', '', '正在连接…');
+    host.send('test', { key: $('DeepSeekApiKey').value, model: $('DeepSeekModel').value, baseUrl: $('DeepSeekBaseUrl').value });
+  };
+  document.querySelectorAll('details').forEach(d => d.addEventListener('toggle', reportSize));
+  $('open-config').onclick = () => host.send('openConfig');
+  $('open-modules').onclick = () => host.send('openModules');
+  $('cancel').onclick = () => host.send('close');
+  $('save').onclick = save;
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.ctrlKey) save(); });
+
+  function save() {
+    const v = { Provider: engine, KeyHotkey: keyHotkey, MenuStyle: document.querySelector('#MenuStyle .on')?.dataset.v || 'wheel' };
+    for (const id of ['ClaudePath', 'ExtraArgs', 'CodexPath', 'CodexModel', 'DeepSeekApiKey', 'DeepSeekModel', 'DeepSeekBaseUrl', 'LongPressMs', 'TimeoutSec'])
+      v[id] = $(id).value;
+    for (const id of ['Warm', 'EnableLongPress', 'EnableCtrlRButton']) v[id] = $(id).checked ? 1 : 0;
+    $('msg').textContent = '';
+    $('save').disabled = true;
+    host.send('save', { values: v, startup: $('startup').checked ? 1 : 0 });
+  }
+
+  host.on(m => {
+    if (m.type === 'init') {
+      const c = m.cfg;
+      for (const id of ['ClaudePath', 'ExtraArgs', 'CodexPath', 'CodexModel', 'DeepSeekApiKey', 'DeepSeekModel', 'DeepSeekBaseUrl', 'LongPressMs', 'TimeoutSec'])
+        $(id).value = c[id] ?? '';
+      for (const id of ['Warm', 'EnableLongPress', 'EnableCtrlRButton']) $(id).checked = !!+c[id];
+      $('startup').checked = !!m.startup;
+      envKey = !!m.envKey;
+      keyHotkey = c.KeyHotkey || ''; showHotkey();
+      setSeg(c.MenuStyle === 'list' ? 'list' : 'wheel');
+      $('ds-model-pick').value = MODELS[c.DeepSeekModel] ? c.DeepSeekModel : 'custom';
+      syncModel();
+      $('open-config').title = m.configPath;
+      showDetect(m.detect);
+      showKeyState();
+      setEngine(c.Provider || 'claude');
+    } else if (m.type === 'detect') {
+      showDetect(m.detect);
+    } else if (m.type === 'browsed') {
+      $(m.engine === 'claude' ? 'ClaudePath' : 'CodexPath').value = m.path;
+      host.send('detect', { claude: $('ClaudePath').value, codex: $('CodexPath').value });
+    } else if (m.type === 'tested') {
+      $('test').disabled = false;
+      setHint('hint-deepseek', m.ok ? 'ok' : 'err', m.text);
+      reportSize();
+    } else if (m.type === 'saveError') {
+      $('save').disabled = false;
+      $('msg').textContent = m.text;
+    }
+  });
+  host.send('ready');
+</script>
+</body>
+</html>

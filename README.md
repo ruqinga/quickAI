@@ -1,0 +1,235 @@
+﻿# quickAI
+
+在任何软件里选中文字 → **按住鼠标右键约 0.3 秒，以光标为圆心弹出轮盘 → 不松手，朝某个功能的方向一甩 → 松开即执行**（在中心圈松开 = 取消）→ 调用 AI 并显示结果。引擎三选一：本机 **Claude Code CLI**、本机 **Codex CLI**，或 **DeepSeek API**（只需 API Key，不用装 CLI）。
+交互参考 Quicker 的轮盘：按方向选择，不用精确移到图标上。中心圈显示“N 字已选中”或“未选中文字”；没有选区时，需要选区的功能会变灰。
+也可以按住 Ctrl 点右键弹出轮盘，再单击某个方向。`actions.ini` 里设 `MenuStyle=list` 可换回列表菜单。
+普通短按右键不受影响，照常弹出系统右键菜单。
+
+所有功能窗口宽度一致（560），高度随内容自动增长，最高到屏幕可用高度的 80%，超出部分滚动。
+
+## 安装
+
+依赖：Windows 10/11、AutoHotkey v2.0+、Microsoft Edge WebView2 Runtime（Win11 自带）；引擎三选一：Claude Code CLI（已登录）、Codex CLI（已登录）或 DeepSeek API Key。
+
+### 给 AI agent 的安装步骤（可直接照做）
+
+在 PowerShell 里依次执行（把 `<目标文件夹>` 换成想安装的位置，例如 `$env:USERPROFILE\quickAI`）：
+
+```powershell
+# 1. 安装 AutoHotkey v2 和 git（已装可跳过）
+winget install --id AutoHotkey.AutoHotkey -e --accept-source-agreements --accept-package-agreements
+winget install --id Git.Git -e --accept-source-agreements --accept-package-agreements
+
+# 2. 下载代码
+git clone https://github.com/<OWNER>/quickAI.git "<目标文件夹>"
+
+# 3. 生成个人配置（首次启动也会自动生成，这一步是为了先写好引擎设置）
+Copy-Item "<目标文件夹>\actions.example.ini" "<目标文件夹>\actions.ini"
+```
+
+4. 选择引擎，编辑 `<目标文件夹>\actions.ini` 的 `[General]` 节：
+   - **DeepSeek**：`Provider=deepseek`，`DeepSeekApiKey=sk-...`（向用户索要；或让用户自己设置环境变量 `DEEPSEEK_API_KEY`，此时这一行留空）
+   - **Claude**：`Provider=claude`，确认 `claude --version` 能运行且已登录（用户需自己在终端运行 `claude` 后输入 `/login`）
+   - **Codex**：`Provider=codex`，确认 `codex --version` 能运行且已登录（`codex login`）
+
+```powershell
+# 5. 启动（AutoHotkey 默认装在用户目录；装在 Program Files 时改成对应路径）
+$ahk = "$env:LOCALAPPDATA\Programs\AutoHotkey\v2\AutoHotkey64.exe"
+if (!(Test-Path $ahk)) { $ahk = "$env:ProgramFiles\AutoHotkey\v2\AutoHotkey64.exe" }
+Start-Process $ahk "`"<目标文件夹>\quickAI.ahk`""
+```
+
+6. 验证：托盘出现 quickAI 图标并弹出“已启动（引擎名）”通知。在任意文本里选中一句英文，按 **Ctrl+Alt+Q** → 按 **1**（翻译），应弹出译文窗口。
+7. 可选：托盘图标右键 → 勾选“开机自启”。
+
+不要把 `actions.ini` 提交到 git：里面可能有 API Key（已在 `.gitignore` 中）。
+
+### 手动安装
+
+1. 安装 AutoHotkey v2：`winget install AutoHotkey.AutoHotkey`
+2. 确认 CLI 可用并已登录：在终端运行 `claude --version`（没登录就运行 `claude` 后输入 `/login`）；用 Codex 则运行 `codex --version`
+3. 第一次双击 `quickAI.ahk` 启动，托盘里出现 quickAI 图标。首次运行会自动：
+   - 从 `actions.example.ini` 复制出个人配置 `actions.ini`（已在 `.gitignore` 里，不会提交）
+   - 在文件夹里生成 `quickAI.lnk`（带 quickAI 图标的快捷方式，以后双击它启动即可）
+4. 开机自启：托盘图标右键 → 勾选“开机自启”（会在 `shell:startup` 里建一个快捷方式）
+
+**移动文件夹后**：手动双击一次 `quickAI.ahk`，程序会把开机自启快捷方式和 `quickAI.lnk` 改成新位置。快捷方式只能存绝对路径，所以移动后需要这样启动一次。
+
+### 配置在哪里
+
+| 位置 | 用途 |
+|---|---|
+| `actions.example.ini` | 默认配置模板，随仓库发布 |
+| `actions.ini` | 个人配置，首次运行时自动生成；托盘里的设置会写到这里 |
+| 环境变量 `QUICKAI_CONFIG` | 设了就改用这个文件作为配置（例如放在 OneDrive 之外） |
+| `%LOCALAPPDATA%\quickAI\` | 临时文件、WebView 缓存、`error.log` / `exit.log` |
+
+CLI 路径（`ClaudePath` / `CodexPath`）留空时自动检测，顺序是：PATH（`where`）→ `%USERPROFILE%\.local\bin` → npm 全局目录 → winget → scoop。手动填写时可以写 `%USERPROFILE%` 这样的环境变量，也可以写相对本文件夹的路径。
+
+## 使用
+
+| 动作 | 说明 |
+|---|---|
+| 翻译 | 规则在 `modules\01-translate\prompt.md`：中文 → 英文；英文 / 西语 → 中文（英文语法问题多时附润色版本）；中英混杂 → 润色成英文；写“回复”帮你拟回复。译文加粗在最前，说明在虚线下方。选中的文字作为“引用的原文”默认折叠（点击展开），可以在下方输入框**连续发送句子**（连发会排队逐条翻译）；点 **✂ 截图翻译**（或 Ctrl+Shift+S）框选屏幕区域，识别其中文字并翻译，Esc / 右键取消。每条有“复制译文”“复制全部”。没选中文字时也能打开 |
+| Chat with Claude | 选中的文字作为“引用的内容”附在第一条消息里，支持多轮对话；回复支持粗体、列表、代码块，每条可单独复制。Enter 发送，Shift+Enter 换行，Esc 关闭 |
+
+- 等待结果期间可以继续用电脑，也可以同时开多个窗口
+- 关闭窗口时，正在进行的调用会被终止
+- 托盘菜单：重新加载配置 / 打开配置文件 / 暂停/启用 / 开机自启 / 退出
+- 界面风格：Apple（取自 `style-preview.html` 的 01 方案）。结果/聊天窗口用 WebView2 渲染（Win11 自带运行库），页面在 `ui\`，改 `ui\base.css` 可调整配色字号
+- 安全设置：默认用 `--tools ""` 调用，Claude **没有任何工具**，不能读写文件，也不能执行命令
+
+## 速度：预热加速 + 边生成边显示
+
+- **边生成边显示**：译文和聊天回复是一段一段出现的，不用等全部写完
+- **预热加速**（默认开启）：quickAI 在后台常驻一个已启动好的 claude 进程，你一触发就直接用，省掉每次 3~4 秒的启动时间；用掉后自动补一个，每 30 分钟换新
+  - 实测（英文邮件翻译）：首字约 1~2 秒、完成约 3 秒；关闭预热时首字约 4~6 秒、完成约 6~8 秒
+  - 代价：后台多占约 200 MB 内存
+  - 开关：托盘图标右键 → **“预热加速（常驻后台，更快）”**（会同步修改 `actions.ini` 里的 `Warm=`）
+- 聊天窗口整个对话共用一个进程，第二轮起每次回复都很快
+
+## 笔记本 / 触控板怎么用
+
+| 方式 | 操作 | 说明 |
+|---|---|---|
+| **键盘快捷键（推荐）** | 选中文字 → 按 **Ctrl+Alt+Q** → 轮盘在鼠标处弹出 → 按数字 **1~8** 直接执行；或用方向键 / Tab 选中后按回车；Esc 取消 | 不碰触控板，最稳。快捷键可在 `actions.ini` 的 `KeyHotkey` 修改 |
+| 按住触控板右下角 | 在触控板右下角**按下去不松开**约 0.3 秒 → 轮盘出现 → 手指滑向某个方向 → 松开 | 适用于能按下去的触控板（多数 Windows 笔记本） |
+| Ctrl + 双指轻点 | 按住 Ctrl，双指轻点一下 → 轮盘出现 → 单击某个方向 | 所有触控板都可以 |
+
+双指轻点本身是一次瞬间的点击，没有“长按”，所以普通双指轻点不会弹出轮盘（照常是系统右键菜单）。
+
+## 功能模块（modules）
+
+每个功能 = `modules\` 下的一个文件夹，轮盘按文件夹名排序（`01-`、`02-`…，最多 8 个）：
+
+```
+modules\
+  01-translate\   module.ini · prompt.md（翻译规则）· image.md（截图翻译说明）
+  02-chat\        module.ini · prompt.md（第一条消息模板）
+```
+
+新增功能：复制一个模块文件夹、改文件夹名，修改 `module.ini` 和 `prompt.md`，然后托盘 →“重新加载配置”。`prompt.md` 可以多行、可以用 Markdown。示例 `modules\03-polish\module.ini`：
+
+```ini
+Name=润色英文邮件
+Icon=✎
+Type=oneshot
+BusyText=润色中…
+```
+
+- `Type=oneshot`：调用一次，结果显示在小窗口里；`Type=chat`：多轮聊天窗口；`Type=translate`：翻译窗口（连续发送 + 截图）
+- `prompt.md` 里的占位符：`{text}` = 选中的文字；chat 模板里 `{input}` = 你输入的第一个问题。oneshot 不写 `{text}` 时，选中文字自动接在提示词后面
+- translate 的 `prompt.md` 是整套规则，只随窗口里的第一条消息发送一次，之后的句子直接续写同一个对话
+- 旧写法（`actions.ini` 里的 `[ActionN]` 节）仍然可用，排在模块后面
+- `NeedSelection=1`：没选中文字时只提示“未检测到选中文字”，不调用 Claude
+- `Args=` 可以给单个动作加额外参数，例如 `Args=--model opus`
+- `Icon=` / `Desc=`：菜单里的图标（一个字符）和一行说明；`ResultLabel=` / `CopyLabel=`：结果窗口里的标题与复制按钮文字
+
+`[General]` 节里的常用设置：
+
+| 键 | 作用 |
+|---|---|
+| `Provider` | 引擎：`claude`、`codex` 或 `deepseek` |
+| `DeepSeekApiKey` / `DeepSeekModel` / `DeepSeekBaseUrl` | DeepSeek 的 Key（留空读环境变量 `DEEPSEEK_API_KEY`）、模型、接口地址 |
+| `ClaudePath` / `CodexPath` | CLI 路径，留空则自动检测（见“配置在哪里”） |
+| `CodexModel` | Codex 模型，留空用 CLI 默认 |
+| `LongPressMs` | 长按多久弹出菜单（毫秒） |
+| `TimeoutSec` | 单次调用超时（秒） |
+| `EnableLongPress` / `EnableCtrlRButton` | 分别开关两种触发方式 |
+| `Warm` / `WarmRecycleMin` | 预热加速开关（1/0）与待命进程换新间隔（分钟） |
+| `KeyHotkey` | 键盘快捷键，默认 `^!q`（Ctrl+Alt+Q），留空不启用 |
+| `MenuStyle` | `wheel` 轮盘（默认）或 `list` 列表 |
+| `ExcludeExe` | 在这些程序里不拦截右键 |
+| `ExtraArgs` | 传给 claude 的公共参数 |
+
+## 已知限制
+
+- **右键拖拽**：长按时如果移动鼠标超过 8 像素，会按原样还原成右键拖拽（例如浏览器的鼠标手势）。但在按下后、移动之前的这段时间，程序收到右键的时机会稍微滞后
+- **复制不到文字的情况**：PDF 阅读器的某些模式、图片里的文字、远程桌面/虚拟机、游戏、以管理员身份运行的程序（这种情况需要用管理员身份运行本脚本）、禁止复制的网页
+- **以管理员身份运行的窗口**：脚本没有管理员权限时，在这些窗口里长按右键不会生效
+- 每次调用都要启动一次 claude，通常需要 4～10 秒；长文本需要 20 秒左右
+
+## 卸载
+
+1. 托盘图标右键 → 取消勾选“开机自启”，然后点“退出”
+   （也可以直接删除 `shell:startup` 文件夹里的 `quickAI.lnk`：按 Win+R，输入 `shell:startup` 回车）
+2. 删除本文件夹，以及 `%LOCALAPPDATA%\quickAI`（临时文件、对话工作目录、WebView2 缓存、error.log）
+3. 如果不再需要 AutoHotkey：`winget uninstall AutoHotkey.AutoHotkey`
+
+## 文件说明
+
+```
+quickAI.ahk              主程序（热键、菜单、托盘）
+actions.ini              配置（动作、超时、路径）
+ui\                      结果窗口 / 聊天窗口的页面（HTML + CSS）
+assets\quickAI.ico      托盘图标（Orbit Q，由 tools\make_icon.ahk + pack_ico.py 生成）
+lib\RadialMenu.ahk       轮盘菜单（GDI+ 绘制，按方向选择，最多 8 个动作）
+lib\SlideMenu.ahk        列表菜单（MenuStyle=list 时使用）
+lib\WebWindows.ahk       WebView2 窗口：无边框圆角、与页面通信
+lib\ClaudeStream.ahk     常驻 claude 进程（管道 + stream-json）：流式输出、预热待命池
+lib\CodexSession.ahk     Codex app-server 适配
+lib\DeepSeekSession.ahk  DeepSeek / OpenAI 兼容接口（curl 流式请求）
+lib\SettingsWindow.ahk   设置窗口（页面在 ui\settings.html）
+lib\ClaudeRunner.ahk     一次性调用 claude（备用原生窗口使用）：通过 stdin 传 UTF-8 文本、超时、错误提示
+lib\Windows.ahk          WebView2 不可用时的备用原生窗口
+lib\Config.ahk, Json.ahk 配置读取、JSON 解析
+lib\WebView2\, Promise.ahk, ComVar.ahk   第三方：thqby/ahk2_lib（MIT）；WebView2Loader.dll 来自微软 NuGet 包
+tests\                   自测脚本与样例文本
+```
+
+## 切换本地 Claude / Codex
+
+托盘右键选择“使用 Claude”“使用 Codex”或“使用 DeepSeek”，选择自动保存，新打开的窗口生效。已有窗口继续使用原引擎。
+
+Codex 使用本机已登录的 CLI（先在终端运行 codex login），通过 app-server 实时接收文字增量，支持多轮聊天、连续翻译和截图翻译。无需另填 API Key。本地 CLI 仍会连接所配置的模型服务。
+
+actions.ini 的 General 节新增：
+- Provider=claude 或 Provider=codex
+- CodexPath=：留空自动检测，或填写 codex.exe / codex.cmd 完整路径
+- CodexModel=：留空沿用本机 Codex 默认模型
+
+ExtraArgs 和模块 Args 仅用于 Claude；Codex 模型由 CodexModel 设置。Claude 预热仅在选择 Claude 时运行。Codex 会话随窗口保持连接，使用只读沙箱，不开放 quickAI 无法处理的工具审批。原生备用窗口显示完整回复；WebView2 窗口实时显示。
+
+
+## DeepSeek API
+
+不想装 CLI，或想用更便宜的模型时，可以改用 DeepSeek：
+
+1. 在 https://platform.deepseek.com/api_keys 创建 API Key
+2. 托盘图标右键 →“设置…”→ 选 **DeepSeek** → 填入 API Key → 点“测试连接” → 保存
+   （也可以不填，改为设置用户环境变量 `DEEPSEEK_API_KEY`）
+3. 模型：`deepseek-chat`（快速，默认）或 `deepseek-reasoner`（先思考再回答，思考过程不显示）
+
+说明：
+- 请求通过 Windows 自带的 `curl.exe` 发出，边生成边显示；聊天 / 翻译窗口里的多轮对话保存在窗口内，关闭即丢弃
+- API Key 只写在本机 `actions.ini`，请求时通过临时文件传给 curl，不出现在命令行里
+- “高级：接口地址”可以改成任何 OpenAI 兼容接口（请求 `<地址>/chat/completions`），例如自建代理
+- DeepSeek 接口不支持图片，截图翻译 / 截图提问请用 Claude 或 Codex
+
+## 设置窗口
+
+双击托盘图标，或右键 →“设置…”打开。可以设置：
+
+- **AI 引擎**：Claude / Codex / DeepSeek，每张卡片右上角的圆点表示是否可用（绿 = 已找到 CLI 或已有 Key）
+- 各引擎的程序路径（留空自动检测，可“浏览…”选择）、模型、Claude 预热加速与命令行参数、DeepSeek API Key 与接口地址
+- **触发方式**：长按右键开关与时长、Ctrl+右键、键盘快捷键（点输入框后直接按组合键录入）、轮盘 / 列表
+- **通用**：单次调用超时、开机自启、打开功能模块文件夹
+
+保存后对新打开的窗口生效，已打开的对话保持原引擎。WebView2 不可用时，“设置…”改为用记事本打开 `actions.ini`。
+
+## 聊天截图
+
+Chat with AI 的标题会显示当前引擎。点“✂ 截图”或按 Ctrl+Shift+S 框选屏幕区域，确认或移除附件后输入问题发送；只发图片时默认请求“分析这张截图”。Esc 取消框选。截图超过 3.6 MB 会被拒绝，请框选更小的区域。
+
+
+### 查词与窗口缩放
+
+在其他应用选中英文单词后，从轮盘选择「查词」查看释义。查词窗口打开后，可在其他应用选词自动查询，也可用标题旁的搜索按钮手动查词。PowerShell、Windows Terminal 和命令提示符等终端位于前台时，暂停选词自动查询。
+
+拖动标题栏移动，拖动四边或四角调整大小。手动缩放后保持尺寸。
+
+查词同时显示中文和英文释义：中文来自有道词典，英文来自 Free Dictionary API；分别加载、分别缓存。查询词会发送给这两项在线服务，无需 AI。中文接口不可用时仍保留英文查询结果。
+
+
+### 本地查词（当前实现）
+中文、音标与基础英文释义使用随应用附带的 ECDICT 本地词库，无需联网，不再调用有道。未收录的英文释义尝试 Free Dictionary API 在线补充。词库来源与 MIT 许可见 ui/dictionary-data/SOURCE.txt 和 LICENSE.txt。顶部搜索按钮展开输入框，Enter 查询后自动收起；输入框内 Esc 收起。轮盘与查词窗口使用书本标志。

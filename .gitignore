@@ -1,0 +1,18 @@
+# 个人配置：首次运行时由 actions.example.ini 自动复制生成
+actions.ini
+# 启动快捷方式含本机绝对路径，首次运行时自动生成
+*.lnk
+# 生成物与本地测试输出
+output/
+exports/
+tests/*_result.txt
+tests/*_stdout.txt
+tests/*_stderr.txt
+tests/*.png
+node_modules/
+# 设计稿、宣传视频与生成的协议 schema（体积大，不随仓库发布）
+design/
+tests/codex-schema/
+tests/settings_rect.txt
+tests/*-result.txt
+tests/quickAI_*.txt

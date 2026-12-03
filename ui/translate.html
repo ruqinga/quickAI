@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>quickAI</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  #log { flex: 1; min-height: 0; padding: 22px 26px 10px; }
+  /* 引用的原文：与 Chat with Claude 一致，默认折叠成 3 行，点击展开 / 收起 */
+  .context { background: var(--soft); padding: 0 14px; border-block: 11px solid var(--soft); border-radius: 10px; font-size: 12px; color: var(--sub);
+    margin: 0 0 14px; white-space: pre-wrap; word-break: break-word; cursor: pointer;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .context.open { display: block; cursor: text; }
+  .context b { color: var(--ink); font-weight: 600; }
+  .empty { color: var(--sub); font-size: 12.5px; text-align: center; margin: 34px 0; line-height: 2; }
+  .user { margin: 0 0 14px auto; background: #e9f2ff; color: #17324f; border-radius: 14px 14px 4px 14px;
+    padding: 9px 14px; width: max-content; max-width: 86%; font-size: 13.5px; white-space: pre-wrap; word-break: break-word; }
+  .user.long { cursor: pointer; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .user.long.open { display: block; cursor: text; }
+  .shot { margin: 0 0 14px auto; width: max-content; max-width: 86%; }
+  .shot img { display: block; max-width: 100%; max-height: 150px; border-radius: 10px; border: 1px solid var(--line); }
+  .turn { margin-bottom: 22px; }
+  .tr { font-size: 15.5px; line-height: 1.85; font-weight: 400; word-break: break-word; }
+  .explain { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); font-size: 13px; line-height: 1.8; color: #4a4d55; }
+  .explain strong { color: var(--ink); }
+  .explain ul { margin-bottom: .5em; }
+  .tools { display: flex; gap: 12px; margin-top: 8px; font-size: 11px; }
+  .tools button { border: 0; background: none; color: var(--sub); padding: 0; }
+  .tools button:hover { color: var(--accent); }
+  .thinking { color: var(--sub); font-size: 12.5px; display: flex; align-items: center; gap: 10px; }
+  .notice { color: var(--sub); font-size: 12px; text-align: center; margin: 0 0 16px; }
+  .composer { flex: none; margin: 0 18px 16px; padding: 10px 12px 8px; border: 1px solid var(--line); border-radius: 12px; background: #fff;
+    transition: border-color .15s, box-shadow .15s; }
+  .composer:focus-within { border-color: #007aff88; box-shadow: 0 0 0 3px #007aff1a; }
+  textarea { width: 100%; border: 0; resize: none; height: 46px; max-height: 160px; background: transparent; color: var(--ink);
+    outline: none !important; font-size: 13.5px; line-height: 1.6; }
+  .composer-bottom { display: flex; gap: 8px; align-items: center; color: var(--sub); font-size: 10.5px; }
+  .composer-bottom .spacer { flex: 1; }
+  .composer .btn { padding: 4px 13px; }
+</style>
+</head>
+<body>
+  <div class="top">
+    <span class="dots"><i title="关闭">×</i><i title="最小化">−</i><i></i></span>
+    <span class="label" id="title">翻译</span>
+    <span class="brand"><img src="logo.svg" alt="">quickAI</span>
+  </div>
+  <div id="log" class="scroll selectable"></div>
+  <div class="composer">
+    <textarea id="input" placeholder="输入要翻译的句子…" aria-label="要翻译的文字"></textarea>
+    <div class="composer-bottom">
+      <span><span class="key">Enter</span> 翻译 · <span class="key">Shift</span>+<span class="key">Enter</span> 换行 · <span class="key">Esc</span> 关闭</span>
+      <span class="spacer"></span>
+      <button class="btn" id="snip" title="框选屏幕区域，识别其中的文字并翻译（Ctrl+Shift+S）">✂ 截图翻译</button>
+      <button class="btn primary" id="send">翻译 ↑</button>
+    </div>
+  </div>
+<script src="common.js"></script>
+<script>
+  wireTopBar();
+  let busyText = '翻译中…';
+  const log = $('log'), input = $('input');
+  const slots = [];   // 等待译文的条目，按发送顺序排队；宿主也按同样的顺序逐条回复
+  const scrollDown = () => log.scrollTop = log.scrollHeight;
+
+  function reportSize() {
+    requestAnimationFrame(() => {
+      const natural = window.innerHeight - log.clientHeight + log.scrollHeight;
+      host.send('size', { h: Math.ceil(natural) });
+      requestAnimationFrame(scrollDown);
+    });
+  }
+
+  function add(html, cls, parent = log) {
+    const d = document.createElement('div');
+    if (cls) d.className = cls;
+    d.innerHTML = html;
+    parent.appendChild(d);
+    scrollDown();
+    reportSize();
+    return d;
+  }
+
+  function collapsible(el) {
+    el.title = '点击展开 / 收起';
+    el.onclick = () => { if (!String(getSelection())) { el.classList.toggle('open'); reportSize(); } };
+  }
+
+  // 拆分回复：开头的 “> ” 行 = 截图里识别出的原文；--- 之前 = 译文；之后 = 解释与替换表达
+  function parse(text) {
+    const lines = String(text).replace(/\r\n/g, '\n').split('\n');
+    const quote = [];
+    while (lines.length && (/^>\s?/.test(lines[0]) || (quote.length && lines[0].trim() === '' && /^>\s?/.test(lines[1] || '')))) {
+      quote.push(lines.shift().replace(/^>\s?/, ''));
+    }
+    const rest = lines.join('\n').replace(/^\s+/, '');
+    const q = quote.join('\n').trim();
+    // 规则要求译文加粗放在最前面：开头的 **…** = 译文，其余 = 说明（纠错、替代说法、西语版本…）
+    const b = rest.match(/^\*\*([\s\S]+?)\*\*(?!\*)\s*([\s\S]*)$/);
+    if (b) return { quote: q, main: b[1].trim(), extra: b[2].replace(/^\s*-{3,}\s*\n/, '').trim() };
+    if (rest.startsWith('**')) return { quote: q, main: rest.slice(2).trim(), extra: '' };   // 生成中，加粗还没闭合
+    const m = rest.match(/^([\s\S]*?)\n\s*-{3,}\s*(?:\n([\s\S]*))?$/);
+    return { quote: q, main: (m ? m[1] : rest).trim(), extra: m ? (m[2] || '').trim() : '' };
+  }
+
+  function render(slot, text) {
+    const p = parse(text);
+    slot.body.innerHTML = '';
+    if (p.quote) {
+      const c = add('<b>识别的原文</b> · ', 'context', slot.body);
+      c.appendChild(document.createTextNode(p.quote));
+      collapsible(c);
+      if (slot.quoteOpen) c.classList.add('open');
+      c.addEventListener('click', () => slot.quoteOpen = c.classList.contains('open'));
+    }
+    add(md(p.main), 'tr md', slot.body);
+    if (p.extra) add(md(p.extra), 'explain md', slot.body);
+    return p;
+  }
+
+  function waiting(slot) {
+    slot.stop?.();
+    slot.body.innerHTML = '';
+    const t = add('<span class="pulse"><i></i><i></i><i></i></span><span></span>', 'thinking', slot.body);
+    slot.stop = timer(t.lastChild, busyText);
+  }
+
+  function newSlot() {
+    const turn = add('', 'turn');
+    const slot = { turn, body: add('', '', turn), text: '', streaming: false, stop: null };
+    if (slots.length) add('排队中…', 'thinking', slot.body);
+    else waiting(slot);
+    slots.push(slot);
+    return slot;
+  }
+
+  function clearEmpty() { log.querySelector('.empty')?.remove(); }
+
+  function send() {
+    const q = input.value.trim();
+    if (!q) return;
+    clearEmpty();
+    const u = add('', 'user'); u.textContent = q;
+    if (u.scrollHeight > 90) { u.classList.add('long'); collapsible(u); }
+    input.value = ''; autoGrow();
+    newSlot();
+    host.send('send', { text: q });
+    input.focus();
+  }
+
+  function autoGrow() {
+    input.style.height = '46px';
+    input.style.height = Math.min(input.scrollHeight, 160) + 'px';
+    reportSize();
+  }
+
+  host.on(m => {
+    if (m.type === 'init') {
+      document.title = m.title;
+      $('title').textContent = m.title;
+      busyText = m.busyText || busyText;
+      if (m.context) {
+        const c = add('', 'context');
+        c.innerHTML = '<b>引用的原文</b> · ';
+        c.appendChild(document.createTextNode(m.context));
+        collapsible(c);
+        newSlot();   // 宿主会立即翻译选中的文字
+      } else {
+        add('输入要翻译的句子，或点 <b>✂ 截图翻译</b> 框选屏幕上的文字<br>中文 → 英文；英文 / 西语 → 中文；写“回复”可帮你拟回复', 'empty');
+      }
+      input.focus();
+    } else if (m.type === 'image') {
+      clearEmpty();
+      const s = add('<img alt="截图">', 'shot');
+      s.firstChild.onload = reportSize;
+      s.firstChild.src = m.src;
+      newSlot();
+      input.focus();
+    } else if (m.type === 'notice') {
+      add('', 'notice').textContent = m.text;
+      input.focus();
+    } else if (m.type === 'delta') {
+      const slot = slots[0];
+      if (!slot) return;
+      if (!slot.streaming) { slot.streaming = true; slot.stop?.(); }
+      slot.text += m.text;
+      if (!slot.queued) {
+        slot.queued = true;
+        requestAnimationFrame(() => {
+          slot.queued = false;
+          if (!slot.streaming) return;
+          const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+          render(slot, slot.text);
+          reportSize();
+          if (nearBottom) scrollDown();
+        });
+      }
+    } else if (m.type === 'reply') {
+      const slot = slots.shift();
+      if (!slot) return;
+      slot.stop?.(); slot.streaming = false;
+      if (m.ok) {
+        const p = render(slot, m.text);
+        const t = add('<button>复制译文</button>' + (p.extra || p.quote ? '<button>复制全部</button>' : ''), 'tools', slot.turn);
+        const copy = (b, txt, label) => { host.send('copy', { text: txt }); b.textContent = '已复制 ✓'; setTimeout(() => b.textContent = label, 1200); };
+        t.children[0].onclick = () => copy(t.children[0], p.main, '复制译文');
+        if (t.children[1]) t.children[1].onclick = () => copy(t.children[1], m.text, '复制全部');
+      } else {
+        slot.body.innerHTML = '';
+        add('', 'error', slot.body).textContent = m.error;
+      }
+      if (slots[0]) waiting(slots[0]);
+      reportSize();
+    } else if (m.type === 'focus') {
+      input.focus();
+    }
+  });
+
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
+  });
+  input.addEventListener('input', autoGrow);
+  $('send').onclick = send;
+  $('snip').onclick = () => host.send('snip');
+  document.addEventListener('keydown', e => {
+    if (e.ctrlKey && e.shiftKey && (e.key === 'S' || e.key === 's')) { e.preventDefault(); host.send('snip'); }
+  });
+  host.send('ready');
+</script>
+</body>
+</html>

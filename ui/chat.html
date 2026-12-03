@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>quickAI</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  #log { flex: 1; min-height: 0; padding: 22px 26px 10px; }
+  .context { background: var(--soft); padding: 0 14px; border-block: 11px solid var(--soft); border-radius: 10px; font-size: 12px; color: var(--sub);
+    margin-bottom: 22px; white-space: pre-wrap; word-break: break-word; cursor: pointer;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .context.open { display: block; cursor: text; }
+  .context b { color: var(--ink); font-weight: 600; }
+  .empty { color: var(--sub); font-size: 12.5px; text-align: center; margin: 40px 0; }
+  .user { margin: 0 0 20px auto; background: #e9f2ff; color: #17324f; border-radius: 14px 14px 4px 14px;
+    padding: 9px 14px; width: max-content; max-width: 86%; font-size: 13.5px; white-space: pre-wrap; word-break: break-word; }
+  .who { font-size: 11.5px; color: var(--accent); font-weight: 650; margin-bottom: 6px; }
+  .reply { font-size: 14px; line-height: 1.85; margin-bottom: 8px; word-break: break-word; }
+  .tools { display: flex; gap: 12px; margin-bottom: 22px; font-size: 11px; }
+  .tools button { border: 0; background: none; color: var(--sub); padding: 0; }
+  .tools button:hover { color: var(--accent); }
+  .thinking { color: var(--sub); font-size: 12.5px; display: flex; align-items: center; gap: 10px; margin-bottom: 22px; }
+  .composer { flex: none; margin: 0 18px 16px; padding: 10px 12px 8px; border: 1px solid var(--line); border-radius: 12px; background: #fff;
+    transition: border-color .15s, box-shadow .15s; }
+  .composer:focus-within { border-color: #007aff88; box-shadow: 0 0 0 3px #007aff1a; }
+  textarea { width: 100%; border: 0; resize: none; height: 46px; max-height: 160px; background: transparent; color: var(--ink);
+    outline: none !important; font-size: 13.5px; line-height: 1.6; }
+  .composer-bottom { display: flex; gap: 8px; align-items: center; color: var(--sub); font-size: 10.5px; }
+  .composer-bottom .spacer { flex: 1; }
+  .attachment img, .user img { display:block; max-width:100%; max-height:180px; border-radius:8px; margin-bottom:8px; }
+  .attachment { margin-bottom:8px; }
+  .composer .btn { padding: 4px 13px; }
+</style>
+</head>
+<body>
+  <div class="top">
+    <span class="dots"><i title="关闭">×</i><i title="最小化">−</i><i></i></span>
+    <span class="label" id="title">Chat with AI</span>
+    <span class="brand"><img src="logo.svg" alt="">quickAI</span>
+  </div>
+  <div id="log" class="scroll selectable"></div>
+  <div class="composer">
+    <div id="attachment" class="attachment" hidden><img alt="待发送截图"><button class="btn" id="remove-image">移除截图</button></div>
+    <textarea id="input" placeholder="问点什么…" aria-label="输入问题"></textarea>
+    <div class="composer-bottom">
+      <span><span class="key">Enter</span> 发送 · <span class="key">Shift</span>+<span class="key">Enter</span> 换行 · <span class="key">Esc</span> 关闭</span>
+      <span class="spacer"></span>
+      <button class="btn" id="snip" title="框选截图 (Ctrl+Shift+S)">✂ 截图</button>
+      <button class="btn primary" id="send">发送 ↑</button>
+    </div>
+  </div>
+<script src="common.js"></script>
+<script>
+  wireTopBar();
+  let attachment = '';
+  let busy = false, stop = () => {}, thinkingEl = null, busyText = '思考中…';
+  let live = null, liveText = '', renderQueued = false;
+  const log = $('log'), input = $('input');
+  const scrollDown = () => log.scrollTop = log.scrollHeight;
+
+  // 窗口高度随对话内容增长（宿主会限制最大高度，超出后对话区滚动）
+  function reportSize() {
+    requestAnimationFrame(() => {
+      const natural = window.innerHeight - log.clientHeight + log.scrollHeight;
+      host.send('size', { h: Math.ceil(natural) });
+      requestAnimationFrame(scrollDown);
+    });
+  }
+
+  function add(html, cls) {
+    const d = document.createElement('div');
+    if (cls) d.className = cls;
+    d.innerHTML = html;
+    log.appendChild(d);
+    scrollDown();
+    reportSize();
+    return d;
+  }
+
+  function autoGrow() {
+    input.style.height = '46px';
+    input.style.height = Math.min(input.scrollHeight, 160) + 'px';
+    reportSize();
+  }
+
+  function send() {
+    const q = input.value.trim() || (attachment ? '请分析这张截图。' : '');
+    if (!q || busy) return;
+    log.querySelector('.empty')?.remove();
+    const u = add('', 'user');
+    if (attachment) { const img = document.createElement('img'); img.src = attachment; img.alt = 'Screenshot'; u.appendChild(img); }
+    u.appendChild(document.createTextNode(q));
+    attachment = ''; $('attachment').hidden = true; $('attachment').querySelector('img').removeAttribute('src');
+    input.value = ''; autoGrow();
+    busy = true; $('send').disabled = true; $('snip').disabled = true;
+    thinkingEl = add('<span class="pulse"><i></i><i></i><i></i></span><span></span>', 'thinking');
+    stop = timer(thinkingEl.lastChild, busyText);
+    host.send('send', { text: q });
+  }
+
+  host.on(m => {
+    if (m.type === 'init') {
+      window.engineLabel = ({ codex: 'Codex', deepseek: 'DeepSeek' })[m.provider] || 'Claude';
+      document.title = m.title;
+      $('title').textContent = (m.title || 'Chat with AI') + ' · ' + window.engineLabel;
+      busyText = m.busyText || busyText;
+      if (m.context) {
+        const c = add('', 'context');
+        c.innerHTML = '<b>引用的内容</b> · ';
+        c.appendChild(document.createTextNode(m.context));
+        c.title = '点击展开 / 收起';
+        c.onclick = () => { if (!String(getSelection())) { c.classList.toggle('open'); reportSize(); } };
+        input.placeholder = '针对这段内容问点什么…';
+      } else {
+        add('没有选中文字，直接提问即可', 'empty');
+      }
+      input.focus();
+    } else if (m.type === 'delta') {
+      // 边生成边显示：第一段到达时创建回复区，之后不断追加并重新渲染
+      if (!live) {
+        stop(); thinkingEl?.remove(); thinkingEl = null;
+        add('✳ ' + (window.engineLabel || 'Claude'), 'who');
+        live = add('', 'reply md'); liveText = '';
+      }
+      liveText += m.text;
+      if (!renderQueued) {
+        renderQueued = true;
+        requestAnimationFrame(() => {
+          renderQueued = false;
+          if (!live) return;
+          const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+          live.innerHTML = md(liveText);
+          reportSize();
+          if (nearBottom) scrollDown();
+        });
+      }
+    } else if (m.type === 'reply') {
+      stop(); thinkingEl?.remove(); thinkingEl = null;
+      busy = false; $('send').disabled = false; $('snip').disabled = false;
+      const streamed = live; live = null;
+      if (m.ok) {
+        if (streamed) { streamed.innerHTML = md(m.text); }
+        else { add('✳ ' + (window.engineLabel || 'Claude'), 'who'); add(md(m.text), 'reply md'); }
+        const t = add('<button>复制</button>', 'tools');
+        t.firstChild.onclick = () => { host.send('copy', { text: m.text }); t.firstChild.textContent = '已复制 ✓'; setTimeout(() => t.firstChild.textContent = '复制', 1200); };
+      } else {
+        const e = add('', 'error'); e.textContent = m.error; e.style.marginBottom = '22px';
+      }
+      input.focus();
+    } else if (m.type === 'attachment') {
+      attachment = m.src; $('attachment').hidden = false; $('attachment').querySelector('img').src = m.src; reportSize();
+    } else if (m.type === 'notice') {
+      const n = add('', 'error'); n.textContent = m.text;
+    } else if (m.type === 'focus') {
+      input.focus();
+    }
+  });
+
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
+  });
+  input.addEventListener('input', autoGrow);
+  $('snip').onclick = () => { if (!busy) host.send('snip'); };
+  $('remove-image').onclick = () => { attachment = ''; $('attachment').hidden = true; $('attachment').querySelector('img').removeAttribute('src'); host.send('removeImage'); reportSize(); };
+  document.addEventListener('keydown', e => { if (e.ctrlKey && e.shiftKey && e.code === 'KeyS') { e.preventDefault(); $('snip').click(); } });
+  $('send').onclick = send;
+  host.send('ready');
+</script>
+</body>
+</html>

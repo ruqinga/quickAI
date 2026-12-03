@@ -1,0 +1,140 @@
+﻿; Codex app-server adapter. Shares the existing pipe pump and window callbacks.
+class CodexSession extends ClaudeSession {
+    __New(path, model := "", threadId := "") {
+        this.model := model, this.threadId := threadId
+        this.ready := false, this.pendingInput := "", this.nextId := 10
+        this.finalText := ""
+        super.__New(path, "", true)
+        if this.Alive()
+            this._Send(Map("id", 1, "method", "initialize", "params",
+                Map("clientInfo", Map("name", "quickAI", "version", "1.0"))))
+    }
+
+    _Send(message) {
+        line := Json.Stringify(message) Chr(10)
+        n := StrPut(line, "UTF-8") - 1
+        buf := Buffer(n + 1)
+        StrPut(line, buf, "UTF-8")
+        if !DllCall("WriteFile", "Ptr", this.hIn, "Ptr", buf, "UInt", n, "UInt*", &written := 0, "Ptr", 0)
+            throw Error("Cannot write to Codex app-server")
+    }
+
+    Ask(text, timeoutSec, onDelta, onDone) {
+        this.onDelta := onDelta, this.onDone := onDone
+        if !this.Alive() {
+            SetTimer(() => onDone({ok: false, text: "", sessionId: this.threadId,
+                error: this.failed != "" ? this.failed : "Codex connection closed. Reopen this window."}), -10)
+            return
+        }
+        this.busy := true, this.acc := "", this.deltaBuf := "", this.finalText := ""
+        this.timeoutSec := timeoutSec, this.deadline := A_TickCount + timeoutSec * 1000
+        input := []
+        if (text is Array) {
+            for part in text {
+                if (part.Get("type", "") = "text")
+                    input.Push(Map("type", "text", "text", part["text"], "text_elements", []))
+                else if (part.Get("type", "") = "image") {
+                    source := part["source"]
+                    input.Push(Map("type", "image", "url", "data:" source["media_type"] ";base64," source["data"]))
+                }
+            }
+        } else
+            input.Push(Map("type", "text", "text", text, "text_elements", []))
+        this.pendingInput := input
+        if this.ready
+            this._StartTurn()
+    }
+
+    _StartTurn() {
+        if !this.busy || !(this.pendingInput is Array)
+            return
+        this.nextId++
+        this._Send(Map("id", this.nextId, "method", "turn/start",
+            "params", Map("threadId", this.threadId, "input", this.pendingInput)))
+        this.pendingInput := ""
+    }
+
+    _OnLine(ln) {
+        if (SubStr(ln, 1, 1) != "{") {
+            this.errText := SubStr(this.errText Chr(10) ln, -3000)
+            return
+        }
+        try d := Json.Parse(ln)
+        catch
+            return
+        if !(d is Map)
+            return
+        if d.Has("id") && !d.Has("method") {
+            id := d["id"]
+            if d.Has("error") {
+                detail := d["error"].Get("message", "Codex request failed")
+                if (id = 1 || id = 2)
+                    this.failed := detail
+                if this.busy
+                    this._Finish({ok: false, text: this.acc, sessionId: this.threadId, error: detail})
+                return
+            }
+            if (id = 1) {
+                this._Send(Map("method", "initialized", "params", Map()))
+                p := Map("cwd", ClaudeSession.workDir, "approvalPolicy", "never",
+                    "sandbox", "read-only", "baseInstructions",
+                    "You are quickAI, a translation and chat assistant. Answer the user's request directly. Do not run commands or use tools.")
+                if (this.model != "")
+                    p["model"] := this.model
+                if (this.threadId != "")
+                    p["threadId"] := this.threadId
+                this._Send(Map("id", 2, "method", this.threadId = "" ? "thread/start" : "thread/resume", "params", p))
+            } else if (id = 2) {
+                this.threadId := d["result"]["thread"]["id"], this.ready := true
+                this._StartTurn()
+            }
+            return
+        }
+        method := d.Get("method", ""), p := d.Get("params", Map())
+        ; Never leave server requests waiting for a UI that quickAI does not expose.
+        if d.Has("id") {
+            this._Send(Map("id", d["id"], "error", Map("code", -32601,
+                "message", "quickAI does not support tool or approval requests")))
+            return
+        }
+        if (method = "item/agentMessage/delta" && this.busy) {
+            delta := p.Get("delta", "")
+            this.acc .= delta, this.deltaBuf .= delta
+        } else if (method = "item/completed" && this.busy) {
+            item := p.Get("item", Map())
+            if (item.Get("type", "") = "agentMessage")
+                this.finalText .= item.Get("text", "")
+        } else if (method = "turn/completed" && this.busy) {
+            turn := p.Get("turn", Map()), ok := turn.Get("status", "") = "completed"
+            err := turn.Get("error", "")
+            detail := err is Map ? err.Get("message", "Codex turn failed") : "Codex turn " turn.Get("status", "failed")
+            this._Finish({ok: ok, text: this.finalText != "" ? this.finalText : this.acc,
+                sessionId: this.threadId, error: ok ? "" : detail})
+        } else if (method = "error" && this.busy && !p.Get("willRetry", 0)) {
+            err := p.Get("error", Map())
+            this._Finish({ok: false, text: this.acc, sessionId: this.threadId,
+                error: err.Get("message", "Codex error")})
+        }
+    }
+}
+
+; Native-window fallback uses the same session adapter.
+class SessionJob {
+    __New(session, text, timeoutSec, callback) {
+        this.session := session
+        session.Ask(text, timeoutSec, (*) => 0, r => this.Done(r, callback))
+    }
+    Done(r, callback) {
+        this.session.Close()
+        callback(r)
+    }
+    Cancel() => this.session.Close()
+}
+
+DetectCodex(setting := "") {
+    return DetectCli("codex", setting, [
+        EnvGet("APPDATA") "\npm\codex.cmd",
+        EnvGet("USERPROFILE") "\.local\bin\codex.exe",
+        EnvGet("LOCALAPPDATA") "\Microsoft\WinGet\Links\codex.exe",
+        EnvGet("USERPROFILE") "\scoop\shims\codex.exe"])
+}
