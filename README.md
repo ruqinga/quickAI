@@ -21,7 +21,7 @@ winget install --id AutoHotkey.AutoHotkey -e --accept-source-agreements --accept
 winget install --id Git.Git -e --accept-source-agreements --accept-package-agreements
 
 # 2. 下载代码
-git clone https://github.com/<OWNER>/quickAI.git "<目标文件夹>"
+git clone https://github.com/ruqinga/quickAI.git "<目标文件夹>"
 
 # 3. 生成个人配置（首次启动也会自动生成，这一步是为了先写好引擎设置）
 Copy-Item "<目标文件夹>\actions.example.ini" "<目标文件夹>\actions.ini"
