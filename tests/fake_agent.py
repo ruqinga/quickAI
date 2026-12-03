@@ -3,6 +3,9 @@ import sys, time
 args = sys.argv[1:]
 if 'slow' in args:
     time.sleep(60)
+if 'slowstart' in args:   # 模拟启动慢的 CLI（用于测试预热）
+    time.sleep(1.5)
+    sys.stdout.write('banner: fake agent ready' + chr(10)); sys.stdout.flush()
 prompt = sys.stdin.buffer.read().decode('utf-8')
 if 'fail' in args:
     sys.stderr.write('模拟错误：缺少登录信息\n'); sys.exit(3)

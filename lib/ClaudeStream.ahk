@@ -236,69 +236,70 @@ class ClaudeSession {
     }
 }
 
-; 待命池：保持一个已启动好的 claude 进程；用掉后自动补一个；每 RecycleMin 分钟换新
-class ClaudePool {
+; 预热待命池（所有本地 agent 通用）：保持一个已启动好的会话（claude / codex / 命令行 agent），
+; 用掉后自动补一个，每 RecycleMin 分钟换新。key 标识“同一种”会话（程序路径 + 参数），factory 负责新建
+class WarmPool {
     static enabled := false
     static standby := ""
-    static claudePath := ""
-    static args := ""
+    static key := ""
+    static factory := ""
     static recycleMin := 30
     static timer := ""
 
-    static Configure(enabled, claudePath, args, recycleMin := 30) {
-        changed := (claudePath != ClaudePool.claudePath || args != ClaudePool.args)
-        ClaudePool.enabled := enabled, ClaudePool.claudePath := claudePath
-        ClaudePool.args := args, ClaudePool.recycleMin := recycleMin
-        if (changed || !enabled)
-            ClaudePool._Drop()
-        if !ClaudePool.timer {
-            ClaudePool.timer := (*) => ClaudePool._Check()
-            SetTimer(ClaudePool.timer, 60000)
+    static Configure(enabled, key := "", factory := "", recycleMin := 30) {
+        changed := (key != WarmPool.key)
+        WarmPool.enabled := enabled && factory, WarmPool.key := key
+        WarmPool.factory := factory, WarmPool.recycleMin := recycleMin
+        if (changed || !WarmPool.enabled)
+            WarmPool._Drop()
+        if !WarmPool.timer {
+            WarmPool.timer := (*) => WarmPool._Check()
+            SetTimer(WarmPool.timer, 60000)
         }
-        if enabled
-            ClaudePool._Spawn()
+        if WarmPool.enabled
+            WarmPool._Spawn()
     }
 
-    ; 取一个会话：参数与待命进程相同就直接用（已启动好），否则现开一个
-    static Take(args) {
+    ; 取一个会话：与待命的是同一种就直接用（已启动好），否则用 factory 现开一个
+    static Take(key, factory) {
         s := ""
-        if (ClaudePool.enabled && ClaudePool.standby && args == ClaudePool.args && ClaudePool.standby.Alive())
-            s := ClaudePool.standby, ClaudePool.standby := ""
+        if (WarmPool.enabled && WarmPool.standby && key == WarmPool.key && WarmPool.standby.Alive())
+            s := WarmPool.standby, WarmPool.standby := ""
         if !s
-            s := ClaudeSession(ClaudePool.claudePath, args)
-        if ClaudePool.enabled
-            SetTimer(() => ClaudePool._Spawn(), -1500)   ; 稍后补一个，不和当前请求抢资源
+            s := factory()
+        if WarmPool.enabled
+            SetTimer(() => WarmPool._Spawn(), -1500)   ; 稍后补一个，不和当前请求抢资源
         return s
     }
 
     static _Spawn() {
-        if !ClaudePool.enabled || ClaudePool.claudePath = ""
+        if !WarmPool.enabled
             return
-        if (ClaudePool.standby && ClaudePool.standby.Alive())
+        if (WarmPool.standby && WarmPool.standby.Alive())
             return
-        ClaudePool._Drop()
-        ClaudePool.standby := ClaudeSession(ClaudePool.claudePath, ClaudePool.args)
+        WarmPool._Drop()
+        try WarmPool.standby := (WarmPool.factory)()
     }
 
     static _Check() {
-        s := ClaudePool.standby
-        if !ClaudePool.enabled
+        s := WarmPool.standby
+        if !WarmPool.enabled
             return
-        if (!s || !s.Alive() || s.AgeMin() >= ClaudePool.recycleMin) {
-            ClaudePool._Drop()
-            ClaudePool._Spawn()
+        if (!s || !s.Alive() || s.AgeMin() >= WarmPool.recycleMin) {
+            WarmPool._Drop()
+            WarmPool._Spawn()
         }
     }
 
     static _Drop() {
-        if ClaudePool.standby
-            ClaudePool.standby.Close()
-        ClaudePool.standby := ""
+        if WarmPool.standby
+            WarmPool.standby.Close()
+        WarmPool.standby := ""
     }
 
     static Shutdown() {
-        ClaudePool.enabled := false
-        ClaudePool._Drop()
+        WarmPool.enabled := false
+        WarmPool._Drop()
         ClaudeSession.CloseAll()
     }
 }

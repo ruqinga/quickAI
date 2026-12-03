@@ -16,3 +16,5 @@ tests/codex-schema/
 tests/settings_rect.txt
 tests/*-result.txt
 tests/quickAI_*.txt
+__pycache__/
+tests/samples/files/

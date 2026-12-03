@@ -22,7 +22,7 @@ class SettingsWindow extends WebWindow {
         c := this.app.cfg
         agents := [], apis := [], resolved := []
         for e in c.agents {
-            agents.Push(Map("name", e.name, "command", e.command))
+            agents.Push(Map("name", e.name, "command", e.command, "warm", e.warm ? 1 : 0))
             resolved.Push(CliAgentSession.Resolve(e.command, &prog, &rest))
         }
         for e in c.apis
@@ -30,7 +30,7 @@ class SettingsWindow extends WebWindow {
         return Map("type", "init"
             , "cfg", Map("Provider", c.provider
                 , "ClaudePath", c.claudePathSetting, "ExtraArgs", c.extraArgs, "Warm", c.warm
-                , "CodexPath", c.codexPathSetting, "CodexModel", c.codexModel
+                , "CodexPath", c.codexPathSetting, "CodexModel", c.codexModel, "CodexWarm", c.codexWarm
                 , "LongPressMs", c.longPressMs, "EnableLongPress", c.enableLongPress, "EnableCtrlRButton", c.enableCtrlRButton
                 , "KeyHotkey", c.keyHotkey, "MenuStyle", c.menuStyle, "TimeoutSec", c.timeoutSec)
             , "agents", agents, "apis", apis, "agentPaths", resolved
@@ -48,7 +48,7 @@ class SettingsWindow extends WebWindow {
     ; 页面传来的 API / agent（Map）→ 引擎对象
     static ApiOf(m) => {name: Trim(m.Get("name", "")), baseUrl: RTrim(Trim(m.Get("baseUrl", "")), "/")
         , apiKey: Trim(m.Get("apiKey", "")), model: Trim(m.Get("model", "")), vision: m.Get("vision", 0) ? 1 : 0}
-    static AgentOf(m) => {name: Trim(m.Get("name", "")), command: Trim(m.Get("command", ""))}
+    static AgentOf(m) => {name: Trim(m.Get("name", "")), command: Trim(m.Get("command", "")), warm: m.Get("warm", 0) ? 1 : 0}
 
     ; 居中显示；高度随内容变化时保持居中
     _Place() {
@@ -122,7 +122,7 @@ class SettingsWindow extends WebWindow {
         for k in ["Provider", "ClaudePath", "CodexPath", "CodexModel", "KeyHotkey", "MenuStyle"]
             values[k] := get(k)
         values["ExtraArgs"] := Trim(String(v.Get("ExtraArgs", "")))   ; 参数里可能有引号，不去掉
-        for k in ["Warm", "EnableLongPress", "EnableCtrlRButton"]
+        for k in ["Warm", "CodexWarm", "EnableLongPress", "EnableCtrlRButton"]
             values[k] := v.Get(k, 0) ? 1 : 0
 
         for k in ["LongPressMs", "TimeoutSec"] {

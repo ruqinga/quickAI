@@ -20,8 +20,8 @@ WebWindow.iconPath := A_ScriptDir "\..\assets\quickAI.ico"
 WebWindow.Warmup()
 cfg := AppConfig(A_ScriptDir "\..\actions.ini")
 ClaudeSession.workDir := dataDir "\work"
-ClaudePool.Configure(false, DetectClaude(cfg.claudePathSetting), Trim(cfg.extraArgs))
-OnExit((*) => ClaudePool.Shutdown())
+WarmPool.Configure(false)
+OnExit((*) => WarmPool.Shutdown())
 app := { cfg: cfg, claudePath: DetectClaude(cfg.claudePathSetting), ArgsFor: (self, a) => Trim(cfg.extraArgs " " a.args) }
 
 sel := "Hi team,`n`nQuick update: the launch has been pushed back to next Thursday because we're still waiting on legal sign-off. "

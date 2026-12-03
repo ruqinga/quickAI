@@ -46,7 +46,29 @@ Run12() {
     global slow := CliAgentSession({name: "Slow", command: agent.command " slow"})
     slow.Ask("x", 120, (*) => 0, r => W("slow finished?! " r.ok))
     SetTimer(() => (pid := slow.pid, slow.Close(), SetTimer(() => (W("agent close: process alive after Close=" (ProcessExist(pid) ? 1 : 0))
-        , W("done"), ExitApp()), -800)), -1500)
+        , Run13()), -800)), -1500)
+}
+; 预热：启动慢（1.5 秒）的 agent，预热后提问应明显更快；每轮结束后自动预备下一个进程；关闭后不留进程
+Run13() {
+    global warmA := CliAgentSession({name: "Warm", command: agent.command " slowstart"}, true)
+    W("warm prespawned pre=" warmA.pre " alive=" (warmA.pid && ProcessExist(warmA.pid) ? 1 : 0))
+    SetTimer(() => (t0 := A_TickCount, warmA.Ask("预热提问", 30, (*) => 0, r => (W("warm turn1 ok=" r.ok " ms=" (A_TickCount - t0) " bannerDropped=" (InStr(r.text, "banner") ? 0 : 1) " text=" StrReplace(r.text, "`n", " / ")), SetTimer(Run14, -2500)))), -2500)
+}
+Run14() {
+    W("warm next prespawned pre=" warmA.pre)
+    t0 := A_TickCount
+    warmA.Ask("第二轮", 30, (*) => 0, r => (W("warm turn2 ok=" r.ok " ms=" (A_TickCount - t0) " text=" StrReplace(r.text, "`n", " / ")), Run15()))
+}
+Run15() {
+    cold := CliAgentSession({name: "Cold", command: agent.command " slowstart"})
+    t0 := A_TickCount
+    cold.Ask("冷启动", 30, (*) => 0, r => (W("cold turn ok=" r.ok " ms=" (A_TickCount - t0)), cold.Close(), Run16()))
+}
+Run16() {
+    fileA := CliAgentSession({name: "FileCmd", command: agent.command " {file}"}, true)
+    W("warm with {file}: warm=" fileA.warm " pre=" fileA.pre)
+    fileA.Close()
+    SetTimer(() => (pid := warmA.pid, warmA.Close(), SetTimer(() => (W("warm close: process alive=" (pid && ProcessExist(pid) ? 1 : 0)), W("done"), ExitApp()), -800)), -1200)
 }
 CountDelta(d) {
     global deltas += 1

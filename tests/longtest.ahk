@@ -18,7 +18,7 @@ global claude := DetectClaude(cfg.claudePathSetting), args := Trim(cfg.extraArgs
 long := FileRead(A_ScriptDir "\samples\long_en.txt", "UTF-8")
 global cases := [["4.8k 字", long], ["19k 字", long long long long]]
 global idx := 0
-ClaudePool.Configure(true, claude, args)
+WarmPool.Configure(true, "c", () => ClaudeSession(claude, args))
 W("预热 10 秒…")
 SetTimer(Next, -10000)
 
@@ -37,12 +37,12 @@ Next() {
     global idx, cases, t0, first, maxGap
     idx++
     if (idx > cases.Length) {
-        W("DONE"), ClaudePool.Shutdown()
+        W("DONE"), WarmPool.Shutdown()
         ExitApp
     }
     name := cases[idx][1], text := cases[idx][2]
     msg := FillTemplate(chat.prompt, Map("text", text, "input", "用三句话概括这段内容。"))
-    s := ClaudePool.Take(args)
+    s := WarmPool.Take("c", () => ClaudeSession(claude, args))
     first := 0, maxGap := 0
     t0 := A_TickCount
     s.Ask(msg, 120, (d) => (first ? 0 : first := A_TickCount - t0), (r) => Done(name, r, s))

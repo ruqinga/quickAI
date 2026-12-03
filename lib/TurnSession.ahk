@@ -323,13 +323,52 @@ ApiErrorText(name, baseUrl, body, apiError, status, netErr, sawData, timeoutSec)
 ; ---------- 通用本地命令行 agent ----------
 ; e：{name, command}。命令里有 {file} 时替换成提示词文件路径；提示词同时从标准输入传入；回答取标准输出
 class CliAgentSession extends TurnSession {
-    __New(e) {
+    ; warm：预热加速——提前把命令启动好、停在“等待读取提示词”的状态，提问时直接写入标准输入，
+    ; 省掉程序启动时间；每轮结束后再提前启动下一个。命令里用了 {file} 时无法预热（文件路径要等提问时才有）
+    __New(e, warm := false) {
         super.__New()
         this.name := e.name
         this.command := Trim(e.command)
         this.turns := []
+        this.warm := warm && !InStr(this.command, "{file}")
+        this.pre := false
         if (this.command = "")
             this.failed := "本地 agent「" e.name "」没有填写命令。请在托盘 →“设置…”里补上。"
+        else if this.warm
+            this._Prespawn()
+    }
+
+    static CmdLine(path, rest) => (path ~= "i)\.(cmd|bat)$")
+        ? A_ComSpec ' /d /s /c ""' path '"' (rest != "" ? " " rest : "") '"'
+        : '"' path '"' (rest != "" ? " " rest : "")
+
+    ; 预热：标准输入接管道，先不写；输出先留在管道里，提问时丢弃
+    _Prespawn() {
+        if (this.closed || this.pre || this.busy || this.failed)
+            return
+        path := CliAgentSession.Resolve(this.command, &prog, &rest)
+        if (path = "")
+            return
+        this.errFile := this._TmpBase() ".err.txt"
+        this.files.Push(this.errFile)
+        try this._Spawn(CliAgentSession.CmdLine(path, rest), "", this.errFile)
+        catch
+            return
+        ClaudeSession.all[this.pid] := this
+        this.pre := true
+    }
+
+    ; 把提示词写进预热进程的标准输入并关闭（程序读到结尾就开始回答）
+    _WritePrompt(text) {
+        n := StrPut(text, "UTF-8") - 1
+        if (n > 900000)   ; 超过管道缓冲区可能阻塞界面：改用文件
+            return false
+        buf := Buffer(n + 1)
+        StrPut(text, buf, "UTF-8")
+        ok := DllCall("WriteFile", "Ptr", this.hIn, "Ptr", buf, "UInt", n, "UInt*", &written := 0, "Ptr", 0) && written = n
+        DllCall("CloseHandle", "Ptr", this.hIn)
+        this.hIn := 0
+        return ok
     }
 
     ; 拆出程序与参数：程序按 PATH 查找（.exe 直接启动；npm 安装的 .cmd 需要经由 cmd.exe）
@@ -345,6 +384,18 @@ class CliAgentSession extends TurnSession {
 
     _Begin(parts) {
         this.current := TurnSession.TextOf(parts)
+        if !this.HasOwnProp("pump")
+            this.pump := ObjBindMethod(this, "_Pump")
+        if this.pre {
+            this.pre := false
+            if (this._ProcRunning() && this._WritePrompt(this._Prompt(this.current))) {
+                this._Drain()   ; 丢掉提问前程序打印的内容（启动横幅等）
+                this.acc := "", this.deltaBuf := "", this.pendLen := 0
+                SetTimer(this.pump, 50)
+                return
+            }
+            this._KillProc()   ; 预热的进程不可用：照常现启动
+        }
         path := CliAgentSession.Resolve(this.command, &prog, &rest)
         if (path = "")
             return this._Fail("找不到命令「" prog "」。请确认已安装并能在终端运行，或在设置里填写程序的完整路径。")
@@ -354,14 +405,9 @@ class CliAgentSession extends TurnSession {
         this.errFile := base ".err.txt"
         this.files.Push(this.errFile)
         rest := StrReplace(rest, "{file}", '"' promptFile '"')
-        cmd := (path ~= "i)\.(cmd|bat)$")
-            ? A_ComSpec ' /d /s /c ""' path '"' (rest != "" ? " " rest : "") '"'
-            : '"' path '"' (rest != "" ? " " rest : "")
         this.pendLen := 0
-        this._Spawn(cmd, promptFile, this.errFile)
+        this._Spawn(CliAgentSession.CmdLine(path, rest), promptFile, this.errFile)
         ClaudeSession.all[this.pid] := this
-        if !this.HasOwnProp("pump")
-            this.pump := ObjBindMethod(this, "_Pump")
         SetTimer(this.pump, 50)
     }
 
@@ -449,9 +495,7 @@ class CliAgentSession extends TurnSession {
         return {ok: false, text: text, sessionId: "", error: "「" this.name "」运行出错（退出码 " code "）" (err != "" ? "：`n" SubStr(err, 1, 1200) : "。")}
     }
 
-    _EndTurn() {
-        if this.HasOwnProp("pump")
-            SetTimer(this.pump, 0)
+    _KillProc() {
         if this.pid
             ClaudeSession.all.Delete(this.pid)
         ProcessJob.Kill(this)
@@ -459,7 +503,16 @@ class CliAgentSession extends TurnSession {
             if h
                 DllCall("CloseHandle", "Ptr", h)
         this.hIn := this.hOut := this.hProc := 0, this.pid := 0
+        this.pre := false
+    }
+
+    _EndTurn() {
+        if this.HasOwnProp("pump")
+            SetTimer(this.pump, 0)
+        this._KillProc()
         super._EndTurn()
+        if (this.warm && !this.closed)   ; 提前启动下一轮要用的进程（Close 时 closed 随后置位，计时器里再判断）
+            SetTimer(() => (this.closed ? 0 : this._Prespawn()), -300)
     }
 
     static Test(e, onDone) {

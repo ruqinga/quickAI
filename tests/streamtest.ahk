@@ -20,13 +20,13 @@ global tr := cfg.actions[1]
 email := FileRead(A_ScriptDir "\samples\email_en.txt", "UTF-8")
 global prompt := FillTemplate(tr.prompt, Map("text", email))
 
-ClaudePool.Configure(true, claude, args)
+WarmPool.Configure(true, "c", () => ClaudeSession(claude, args))
 W("预热 10 秒…")
 SetTimer(Test1, -10000)
 
 Test1() {
     global t0 := A_TickCount, first := 0, chunks := 0
-    s := ClaudePool.Take(args)
+    s := WarmPool.Take("c", () => ClaudeSession(claude, args))
     W("1) 预热进程翻译  pid=" s.pid)
     s.Ask("[任务编号 " A_TickCount "，忽略此编号] " prompt, 120, OnD, (r) => (Done1(r), s.Close()))
 }
@@ -45,7 +45,7 @@ Done1(r) {
 
 ; 同一进程多轮对话
 Test2() {
-    global chat := ClaudePool.Take(args), t0 := A_TickCount, first := 0, chunks := 0
+    global chat := WarmPool.Take("c", () => ClaudeSession(claude, args)), t0 := A_TickCount, first := 0, chunks := 0
     W("2) 聊天第 1 轮  pid=" chat.pid)
     chat.Ask("记住这个名字：Priya，负责 Project Falcon。只回复“好的”。", 120, OnD, Chat1)
 }
@@ -65,9 +65,9 @@ Chat2(r) {
 
 ; 关闭预热：现开进程（对照）
 Test3() {
-    ClaudePool.Configure(false, claude, args)
+    WarmPool.Configure(false, "c", () => ClaudeSession(claude, args))
     global t0 := A_TickCount, first := 0, chunks := 0
-    s := ClaudePool.Take(args)
+    s := WarmPool.Take("c", () => ClaudeSession(claude, args))
     W("3) 未预热（现开进程）")
     s.Ask("[任务编号 " A_TickCount "，忽略此编号] " prompt, 120, OnD, (r) => (Done3(r), s.Close()))
 }
@@ -84,7 +84,7 @@ Test4() {
 }
 Test5() {
     W("5) 剩余进程数（应为 0）= " ClaudeSession.all.Count)
-    ClaudePool.Shutdown()
+    WarmPool.Shutdown()
     W("DONE")
     ExitApp
 }

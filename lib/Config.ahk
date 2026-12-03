@@ -34,6 +34,7 @@ class AppConfig {
             this.provider := StrLower(this.provider)
         this.codexPathSetting := get("CodexPath", "")
         this.codexModel := get("CodexModel", "")
+        this.codexWarm := Integer(get("CodexWarm", 0))
 
         ; 本地 agent：[Agent.名称] Command=…；API：[Api.名称] BaseUrl= ApiKey= Model= Vision=
         this.agents := [], this.apis := []
@@ -41,7 +42,7 @@ class AppConfig {
             sec := data[name]
             sg := (k, d := "") => (sec.Has(k) && sec[k] != "") ? sec[k] : d
             if RegExMatch(name, "i)^Agent\.(.+)$", &m)
-                this.agents.Push({id: "agent:" m[1], kind: "agent", name: m[1], command: sg("Command")})
+                this.agents.Push({id: "agent:" m[1], kind: "agent", name: m[1], command: sg("Command"), warm: Integer(sg("Warm", 0))})
             else if RegExMatch(name, "i)^Api\.(.+)$", &m)
                 this.apis.Push({id: "api:" m[1], kind: "api", name: m[1], baseUrl: sg("BaseUrl"), apiKey: sg("ApiKey")
                     , model: sg("Model"), vision: Integer(sg("Vision", 0))})
@@ -174,7 +175,7 @@ RewriteEngineSections(txt, agents, apis) {
     }
     out := RTrim(out, "`r`n") "`r`n"
     for a in agents
-        out .= "`r`n[Agent." a.name "]`r`nCommand=" a.command "`r`n"
+        out .= "`r`n[Agent." a.name "]`r`nCommand=" a.command "`r`nWarm=" (a.HasProp("warm") && a.warm ? 1 : 0) "`r`n"
     for a in apis
         out .= "`r`n[Api." a.name "]`r`nBaseUrl=" a.baseUrl "`r`nApiKey=" a.apiKey "`r`nModel=" a.model "`r`nVision=" (a.vision ? 1 : 0) "`r`n"
     return out

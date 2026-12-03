@@ -19,7 +19,7 @@ CoordMode "Mouse", "Screen"
 #Include lib\RadialMenu.ahk
 
 global APP_NAME := "quickAI"
-global WARM_ITEM := "预热加速（常驻后台，更快）"
+global WARM_ITEM := "预热加速（当前本地 agent 常驻后台，更快）"
 global DATA_DIR := EnvGet("LOCALAPPDATA") "\quickAI"
 EnablePerMonitorDpi()   ; 必须在创建任何窗口之前
 ; 独立的任务栏分组（不和其它 AutoHotkey 脚本合在一起，任务栏显示 quickAI 图标）
@@ -58,7 +58,7 @@ class QuickAIApp {
         NetClient.dataDir := DATA_DIR "\webview-net"
         NetClient.uiDir := A_ScriptDir "\ui"
         ClaudeSession.workDir := DATA_DIR "\work"
-        OnExit((*) => ClaudePool.Shutdown())   ; 退出时结束待命 / 对话中的 claude 进程
+        OnExit((*) => WarmPool.Shutdown())   ; 退出时结束待命 / 对话中的 claude 进程
         OnExit((reason, code) => (FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") "  exit: " reason " code=" code "`n"
             , DATA_DIR "\exit.log", "UTF-8"), 0))
         this.cfg := ""
@@ -349,20 +349,61 @@ class QuickAIApp {
     }
 
     NewSession(action, sessionId := "") {
-        if (this.cfg.provider = "codex")
-            return CodexSession(this.codexPath, this.cfg.codexModel, sessionId)
-        if (this.cfg.provider != "claude") {
-            e := this.cfg.Engine(this.cfg.provider)
+        p := this.cfg.provider
+        if (p = "codex") {
+            if (sessionId != "")
+                return CodexSession(this.codexPath, this.cfg.codexModel, sessionId)
+            return WarmPool.Take(this.WarmKey(), this.WarmFactory())
+        }
+        if (p != "claude") {
+            e := this.cfg.Engine(p)
             if (e && e.kind = "api")
                 return ApiSession(e)
             if (e && e.kind = "agent")
-                return CliAgentSession(e)
-            return TurnSession("找不到引擎「" EngineLabel(this.cfg.provider) "」的配置。请在托盘 →“设置…”里重新选择。")
+                return WarmPool.Take(this.WarmKey(), this.WarmFactory())
+            return TurnSession("找不到引擎「" EngineLabel(p) "」的配置。请在托盘 →“设置…”里重新选择。")
         }
         args := this.ArgsFor(action)
         if (sessionId != "")
             return ClaudeSession(this.claudePath, args " --resume " sessionId)
-        return ClaudePool.Take(args)
+        path := this.claudePath
+        return WarmPool.Take("claude|" path "|" args, () => ClaudeSession(path, args))
+    }
+
+    ; 预热：当前引擎是本地 agent 时，“同一种会话”的标识与新建方法（API 没有预热）
+    WarmKey(args := "") {
+        p := this.cfg.provider
+        if (p = "claude")
+            return "claude|" this.claudePath "|" (args != "" ? args : Trim(this.cfg.extraArgs))
+        if (p = "codex")
+            return "codex|" this.codexPath "|" this.cfg.codexModel
+        e := this.cfg.Engine(p)
+        return (e && e.kind = "agent") ? "agent|" e.name "|" e.command "|" e.warm : ""
+    }
+
+    WarmFactory() {
+        p := this.cfg.provider
+        if (p = "claude") {
+            path := this.claudePath, args := Trim(this.cfg.extraArgs)
+            return () => ClaudeSession(path, args)
+        }
+        if (p = "codex") {
+            path := this.codexPath, model := this.cfg.codexModel
+            return () => CodexSession(path, model, "")
+        }
+        e := this.cfg.Engine(p)
+        return (e && e.kind = "agent") ? () => CliAgentSession(e, e.warm) : ""
+    }
+
+    ; 当前引擎的预热开关：1 / 0；API 返回 -1（不适用）
+    WarmOf(p := "") {
+        p := p != "" ? p : this.cfg.provider
+        if (p = "claude")
+            return this.cfg.warm ? 1 : 0
+        if (p = "codex")
+            return this.cfg.codexWarm ? 1 : 0
+        e := this.cfg.Engine(p)
+        return (e && e.kind = "agent") ? (e.warm ? 1 : 0) : -1
     }
 
     ; 备用原生窗口使用：一次问答
@@ -447,18 +488,37 @@ class QuickAIApp {
 
     ArgsFor(a) => Trim(this.cfg.extraArgs " " a.args)
 
-    ; 预热加速：后台常驻一个已启动好的 claude 进程（约 200 MB 内存），每次调用省 2~4 秒
+    ; 预热加速：当前引擎是本地 agent（Claude / Codex / 命令行 agent）且开了预热时，
+    ; 后台常驻一个已启动好的会话，每次调用省掉程序启动时间（Claude 约 2~4 秒、约 200 MB 内存）
     ApplyWarm() {
-        ClaudePool.Configure(this.cfg.warm && !this.paused && this.cfg.provider = "claude", this.claudePath, Trim(this.cfg.extraArgs), this.cfg.warmRecycleMin)
-        try (this.cfg.warm ? A_TrayMenu.Check(WARM_ITEM) : A_TrayMenu.Uncheck(WARM_ITEM))
+        w := this.WarmOf()
+        WarmPool.Configure(w = 1 && !this.paused, this.WarmKey(), this.WarmFactory(), this.cfg.warmRecycleMin)
+        try {
+            (w = 1) ? A_TrayMenu.Check(WARM_ITEM) : A_TrayMenu.Uncheck(WARM_ITEM)
+            (w = -1) ? A_TrayMenu.Disable(WARM_ITEM) : A_TrayMenu.Enable(WARM_ITEM)
+        }
     }
 
     ToggleWarm() {
-        on := !this.cfg.warm
-        this.cfg.warm := on
-        try this.WriteConfig(Map("Warm", on ? 1 : 0))   ; 同步写回 actions.ini
-        this.ApplyWarm()
-        TrayTip(on ? "已开启预热加速：后台常驻一个 claude 进程，调用更快" : "已关闭预热加速：每次调用时再启动 claude", APP_NAME)
+        w := this.WarmOf()
+        if (w = -1)
+            return
+        on := !w, p := this.cfg.provider, name := EngineLabel(p)
+        try {
+            if (p = "claude")
+                this.WriteConfig(Map("Warm", on ? 1 : 0))   ; 同步写回 actions.ini
+            else if (p = "codex")
+                this.WriteConfig(Map("CodexWarm", on ? 1 : 0))
+            else {
+                this.cfg.Engine(p).warm := on ? 1 : 0
+                this.WriteConfig(Map(), this.cfg.agents, this.cfg.apis)
+            }
+        } catch as e {
+            MsgBox("无法保存设置：" e.Message, APP_NAME)
+            return
+        }
+        this.LoadConfig(false)
+        TrayTip(on ? "已开启 " name " 的预热加速：后台常驻一个已启动好的进程，调用更快" : "已关闭 " name " 的预热加速：每次调用时再启动", APP_NAME)
     }
 
     SetupTray() {

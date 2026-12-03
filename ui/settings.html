@@ -199,6 +199,10 @@
     <div class="name">模型<small>留空使用 Codex CLI 的默认模型</small></div>
     <input type="text" class="mono w200" data-f="CodexModel" placeholder="默认" spellcheck="false">
   </div>
+  <div class="row">
+    <div class="name">预热加速<small>后台常驻一个已连接好的 codex 进程，第一句回复更快，多占一些内存</small></div>
+    <label class="switch"><input type="checkbox" data-f="CodexWarm"><i></i></label>
+  </div>
 </template>
 
 <script src="common.js"></script>
@@ -307,7 +311,7 @@
     panel.querySelector(p.baseUrl ? '[data-a=apiKey]' : '[data-a=baseUrl]')?.focus();
   }
   function addAgent(p) {
-    S.agents.push({ name: uniqueName(S.agents, p.name), command: p.command });
+    S.agents.push({ name: uniqueName(S.agents, p.name), command: p.command, warm: 0 });
     S.agentPaths.push('');
     S.sel = { kind: 'agent', idx: S.agents.length - 1 };
     renderCards(); renderPanel();
@@ -348,6 +352,10 @@
           <div class="name">命令<small>提示词从标准输入传入，回答从标准输出读取。命令里写 <code>{file}</code> 会换成提示词文件的路径。<br>例：<code>gemini</code>、<code>qwen</code>、<code>ollama run qwen2.5</code></small></div>
           <div class="field"><input type="text" class="mono" data-a="command" spellcheck="false" placeholder="程序名或完整路径，后面可跟参数"><button class="btn" data-act="browse-agent">浏览…</button></div>
           <div class="hint" data-hint="agent"></div>
+        </div>
+        <div class="row">
+          <div class="name">预热加速<small>提前启动好命令、等待提问，省掉每次的启动时间（命令里用了 <code>{file}</code> 时不生效）</small></div>
+          <label class="switch"><input type="checkbox" data-a="warm"><i></i></label>
         </div>
         <div class="row stack">
           <div class="field"><button class="btn" data-act="test-agent">测试</button><div class="hint" data-hint="test" style="flex:1"></div></div>

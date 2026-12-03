@@ -85,10 +85,11 @@ CLI 路径（`ClaudePath` / `CodexPath`）留空时自动检测，顺序是：PA
 ## 速度：预热加速 + 边生成边显示
 
 - **边生成边显示**：译文和聊天回复是一段一段出现的，不用等全部写完
-- **预热加速**（默认开启）：quickAI 在后台常驻一个已启动好的 claude 进程，你一触发就直接用，省掉每次 3~4 秒的启动时间；用掉后自动补一个，每 30 分钟换新
-  - 实测（英文邮件翻译）：首字约 1~2 秒、完成约 3 秒；关闭预热时首字约 4~6 秒、完成约 6~8 秒
-  - 代价：后台多占约 200 MB 内存
-  - 开关：托盘图标右键 → **“预热加速（常驻后台，更快）”**（会同步修改 `actions.ini` 里的 `Warm=`）
+- **预热加速**：所有本地 agent 都可以开（Claude 默认开启，Codex 和命令行 agent 默认关闭），只对当前引擎生效。quickAI 在后台常驻一个已启动好的进程，你一触发就直接用，省掉程序启动时间；用掉后自动补一个，每 30 分钟换新
+  - Claude 实测（英文邮件翻译）：首字约 1~2 秒、完成约 3 秒；关闭预热时首字约 4~6 秒、完成约 6~8 秒；代价是后台多占约 200 MB 内存
+  - Codex：提前连好 app-server 并建好对话
+  - 命令行 agent：提前把命令启动好、停在等待读取提示词的状态；每轮结束后再提前启动下一个。命令里用了 `{file}` 时不能预热
+  - 开关：设置窗口里各引擎的“预热加速”，或托盘图标右键 → **“预热加速”**（切换当前引擎的开关，同步写回 `actions.ini` 的 `Warm=` / `CodexWarm=` / `[Agent.名称]` 的 `Warm=`）
 - 聊天窗口整个对话共用一个进程，第二轮起每次回复都很快
 
 ## 笔记本 / 触控板怎么用
@@ -138,7 +139,7 @@ BusyText=润色中…
 | `LongPressMs` | 长按多久弹出菜单（毫秒） |
 | `TimeoutSec` | 单次调用超时（秒） |
 | `EnableLongPress` / `EnableCtrlRButton` | 分别开关两种触发方式 |
-| `Warm` / `WarmRecycleMin` | 预热加速开关（1/0）与待命进程换新间隔（分钟） |
+| `Warm` / `CodexWarm` / `WarmRecycleMin` | Claude、Codex 的预热加速开关（1/0）与待命进程换新间隔（分钟） |
 | `KeyHotkey` | 键盘快捷键，默认 `^!q`（Ctrl+Alt+Q），留空不启用 |
 | `MenuStyle` | `wheel` 轮盘（默认）或 `list` 列表 |
 | `ExcludeExe` | 在这些程序里不拦截右键 |
@@ -148,7 +149,7 @@ BusyText=润色中…
 
 | 节 | 键 |
 |---|---|
-| `[Agent.名称]` | `Command=` 命令；提示词从标准输入传入，命令里的 `{file}` 换成提示词文件路径 |
+| `[Agent.名称]` | `Command=` 命令；提示词从标准输入传入，命令里的 `{file}` 换成提示词文件路径；`Warm=1` 预热加速 |
 | `[Api.名称]` | `BaseUrl=` 接口地址；`ApiKey=` 密钥（留空读环境变量 `名称_API_KEY`）；`Model=` 模型；`Vision=1/0` 模型能否看图 |
 
 ## 已知限制
@@ -181,6 +182,8 @@ lib\CodexSession.ahk     Codex app-server 适配
 lib\TurnSession.ahk      OpenAI 兼容 API（ApiSession）与通用命令行 agent（CliAgentSession）
 lib\NetClient.ahk        网络请求：隐藏的 WebView2 页面（ui\net.html）用 fetch 流式读取，不启动外部程序
 lib\WinOcr.ahk           Windows 自带文字识别（进程内直接调用 WinRT 接口，离线）
+ui\files.js              聊天窗口拖入文件的读取（文本 / PDF / docx / pptx / xlsx / 图片）
+ui\vendor\pdfjs\         第三方：pdf.js 4.10.38（Apache-2.0），提取 PDF 文字
 lib\SettingsWindow.ahk   设置窗口（页面在 ui\settings.html）
 lib\ClaudeRunner.ahk     CLI 路径检测（直接查 PATH）与 Claude 报错提示
 lib\Windows.ahk          WebView2 不可用时的备用原生窗口
@@ -233,6 +236,15 @@ Claude 与 Codex 可以直接看截图；其它命令行 agent 收到的是截�
 - 能看图的引擎（Claude、Codex、打开了“模型能看图”的 API）直接收到图片
 - 其它引擎先用 **Windows 自带的文字识别**（Windows.Media.Ocr，离线、约 0.3 秒）把截图转成文字再发送。识别语言是系统已安装的 OCR 语言（中文系统一般含中文和英文；缺少时在 设置 → 时间和语言 → 语言 里给对应语言装“光学字符识别”）。图表、照片等没有文字的截图需要能看图的引擎
 
+## 拖入文件：基于文件讨论
+
+把文件拖进聊天窗口（可以一次拖多个），输入框上方会出现文件标签；然后提问，回答会基于文件内容。不输入问题直接发送 = 请 AI 概括文件。
+
+- 支持：文本与代码（UTF-8 / GBK）、PDF（pdf.js 提取文字）、Word `.docx`、PowerPoint `.pptx`、Excel `.xlsx`、图片（作为图片附件，同截图）
+- 文件在窗口里本地读取，只把读出的文字随问题发给当前引擎；每个文件最多发送 15 万字，超出部分截断并标注
+- 扫描版 PDF（没有文字层）读不出内容，可以截图后提问；旧版 `.doc` / `.ppt` / `.xls` 请先另存为新格式
+- 文件内容随第一次提问发送，之后的追问在同一个对话里继续，不用重复拖入
+
 ## 聊天截图
 
 Chat with AI 的标题会显示当前引擎。点“✂ 截图”或按 Ctrl+Shift+S 框选屏幕区域，确认或移除附件后输入问题发送；只发图片时默认请求“分析这张截图”。Esc 取消框选。截图超过 3.6 MB 会被拒绝，请框选更小的区域。
@@ -248,4 +260,6 @@ Chat with AI 的标题会显示当前引擎。点“✂ 截图”或按 Ctrl+Shi
 
 
 ### 本地查词（当前实现）
-中文、音标与基础英文释义使用随应用附带的 ECDICT 本地词库，无需联网，不再调用有道。未收录的英文释义尝试 Free Dictionary API 在线补充。词库来源与 MIT 许可见 ui/dictionary-data/SOURCE.txt 和 LICENSE.txt。顶部搜索按钮展开输入框，Enter 查询后自动收起；输入框内 Esc 收起。轮盘与查词窗口使用书本标志。
+中文、音标与基础英文释义使用随应用附带的 ECDICT 本地词库，无需联网，不再调用有道。未收录的英文释义尝试 Free Dictionary API 在线补充。
+
+**本地词典没有时由 AI 解释**：单词不在本地词库里，或选中的是短语（2~6 个词，如 `take it for granted`），由当前引擎给出音标、中文释义和例句，标题显示“AI 释义”。结果在窗口打开期间缓存；换词时自动中止上一次解释。词库来源与 MIT 许可见 ui/dictionary-data/SOURCE.txt 和 LICENSE.txt。顶部搜索按钮展开输入框，Enter 查询后自动收起；输入框内 Esc 收起。轮盘与查词窗口使用书本标志。

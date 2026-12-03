@@ -30,6 +30,22 @@
   .attachment img, .user img { display:block; max-width:100%; max-height:180px; border-radius:8px; margin-bottom:8px; }
   .attachment { margin-bottom:8px; }
   .composer .btn { padding: 4px 13px; }
+  .file-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .file-chips[hidden] { display: none; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 3px 6px 3px 9px; border-radius: 7px;
+    background: var(--soft); font-size: 11.5px; color: var(--ink); }
+  .chip .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px; }
+  .chip .s { color: var(--sub); font-size: 10.5px; }
+  .chip.err { background: #fff1f0; color: #b42318; }
+  .chip.err .s { color: #b42318; white-space: normal; }
+  .chip button { border: 0; background: none; color: var(--sub); padding: 0 3px; font-size: 13px; line-height: 1; }
+  .chip button:hover { color: #b42318; }
+  .user .file-chips { margin-bottom: 6px; }
+  .user .chip { background: #ffffffaa; }
+  #drop { position: fixed; inset: 8px; z-index: 50; border: 2px dashed #007aff88; border-radius: 14px; background: #f5f9ffee;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: #0a5bd3; font-size: 15px; font-weight: 600; pointer-events: none; }
+  #drop[hidden] { display: none; }
+  #drop small { font-size: 11.5px; font-weight: 400; color: var(--sub); }
 </style>
 </head>
 <body>
@@ -39,8 +55,10 @@
     <span class="brand"><img src="logo.svg" alt="">quickAI</span>
   </div>
   <div id="log" class="scroll selectable"></div>
+  <div id="drop" hidden>松开鼠标，添加文件<small>基于文件内容讨论 · 文本、代码、PDF、Word、PPT、Excel、图片</small></div>
   <div class="composer">
     <div id="attachment" class="attachment" hidden><img alt="待发送截图"><button class="btn" id="remove-image">移除截图</button></div>
+    <div id="files" class="file-chips" hidden></div>
     <textarea id="input" placeholder="问点什么…" aria-label="输入问题"></textarea>
     <div class="composer-bottom">
       <span><span class="key">Enter</span> 发送 · <span class="key">Shift</span>+<span class="key">Enter</span> 换行 · <span class="key">Esc</span> 关闭</span>
@@ -50,6 +68,7 @@
     </div>
   </div>
 <script src="common.js"></script>
+<script src="files.js"></script>
 <script>
   wireTopBar();
   let attachment = '';
@@ -83,19 +102,72 @@
     reportSize();
   }
 
+  // ---- 拖入文件：基于文件内容讨论 ----
+  let files = [];   // { name, kind, text, note, reading }
+  function renderFiles() {
+    const box = $('files');
+    box.replaceChildren(...files.map((f, i) => {
+      const c = document.createElement('span');
+      c.className = 'chip' + (f.kind === 'error' ? ' err' : '');
+      c.innerHTML = '<span>📄</span><span class="n"></span><span class="s"></span><button title="移除">×</button>';
+      c.querySelector('.n').textContent = f.name;
+      c.querySelector('.s').textContent = f.reading ? '读取中…' : f.kind === 'error' ? f.note : (f.note ? '已截断' : f.text.length.toLocaleString() + ' 字');
+      if (f.note && f.kind !== 'error') c.title = f.note;
+      c.querySelector('button').onclick = () => { files.splice(i, 1); renderFiles(); };
+      return c;
+    }));
+    box.hidden = !files.length;
+    const ok = files.some(f => f.kind === 'text');
+    input.placeholder = ok ? '针对这些文件问点什么…（直接发送 = 概括文件）' : (window.basePlaceholder || '问点什么…');
+    $('send').disabled = busy || files.some(f => f.reading);
+    reportSize();
+  }
+  async function addFiles(list) {
+    for (const file of list) {
+      const f = { name: file.name, reading: true };
+      files.push(f); renderFiles();
+      const r = await readDroppedFile(file);
+      if (r.kind === 'image') {
+        files.splice(files.indexOf(f), 1);
+        host.send('image', { b64: r.b64 });
+      } else Object.assign(f, r, { reading: false });
+      renderFiles();
+    }
+    input.focus();
+  }
+  let dragDepth = 0;
+  const hasFiles = e => [...(e.dataTransfer?.types || [])].includes('Files');
+  document.addEventListener('dragenter', e => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth++; $('drop').hidden = false; });
+  document.addEventListener('dragover', e => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+  document.addEventListener('dragleave', e => { if (!hasFiles(e)) return; if (--dragDepth <= 0) { dragDepth = 0; $('drop').hidden = true; } });
+  document.addEventListener('drop', e => {
+    e.preventDefault(); dragDepth = 0; $('drop').hidden = true;
+    if (e.dataTransfer?.files?.length) addFiles([...e.dataTransfer.files]);
+  });
+
   function send() {
-    const q = input.value.trim() || (attachment ? '请分析这张截图。' : '');
+    const ready = files.filter(f => f.kind === 'text');
+    if (files.some(f => f.reading)) return;
+    const typed = input.value.trim();
+    const q = typed || (ready.length ? '请阅读这些文件，概括主要内容和要点。' : attachment ? '请分析这张截图。' : '');
     if (!q || busy) return;
     log.querySelector('.empty')?.remove();
     const u = add('', 'user');
     if (attachment) { const img = document.createElement('img'); img.src = attachment; img.alt = 'Screenshot'; u.appendChild(img); }
+    if (ready.length) {
+      const chips = document.createElement('div'); chips.className = 'file-chips';
+      for (const f of ready) { const c = document.createElement('span'); c.className = 'chip'; c.innerHTML = '<span>📄</span><span class="n"></span>'; c.querySelector('.n').textContent = f.name; chips.appendChild(c); }
+      u.appendChild(chips);
+    }
     u.appendChild(document.createTextNode(q));
+    const payload = ready.length ? composeWithFiles(ready, typed) : q;
+    files = []; renderFiles();
     attachment = ''; $('attachment').hidden = true; $('attachment').querySelector('img').removeAttribute('src');
     input.value = ''; autoGrow();
     busy = true; $('send').disabled = true; $('snip').disabled = true;
     thinkingEl = add('<span class="pulse"><i></i><i></i><i></i></span><span></span>', 'thinking');
     stop = timer(thinkingEl.lastChild, busyText);
-    host.send('send', { text: q });
+    host.send('send', { text: payload });
   }
 
   host.on(m => {
@@ -110,9 +182,9 @@
         c.appendChild(document.createTextNode(m.context));
         c.title = '点击展开 / 收起';
         c.onclick = () => { if (!String(getSelection())) { c.classList.toggle('open'); reportSize(); } };
-        input.placeholder = '针对这段内容问点什么…';
+        input.placeholder = window.basePlaceholder = '针对这段内容问点什么…';
       } else {
-        add('没有选中文字，直接提问即可', 'empty');
+        add('没有选中文字，直接提问即可；也可以把文件拖进来，基于文件讨论', 'empty');
       }
       input.focus();
     } else if (m.type === 'delta') {
@@ -136,7 +208,7 @@
       }
     } else if (m.type === 'reply') {
       stop(); thinkingEl?.remove(); thinkingEl = null;
-      busy = false; $('send').disabled = false; $('snip').disabled = false;
+      busy = false; $('send').disabled = files.some(f => f.reading); $('snip').disabled = false;
       const streamed = live; live = null;
       if (m.ok) {
         if (streamed) { streamed.innerHTML = md(m.text); }

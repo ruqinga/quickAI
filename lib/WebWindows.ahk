@@ -325,6 +325,17 @@ class WebChatWindow extends WebWindow {
     }
 
     OnMessage(m) {
+        if (m["type"] = "image") {   ; 拖进来的图片（页面已转成 PNG）
+            b64 := m.Get("b64", "")
+            bytes := StrLen(b64) * 3 // 4
+            if (bytes > 3600000)
+                this.Post(Map("type", "notice", "text", "图片太大（超过 3.6 MB），请换一张小一些的。"))
+            else if (b64 != "") {
+                this.pendingShot := {b64: b64, bytes: bytes}
+                this.Post(Map("type", "attachment", "src", "data:image/png;base64," b64))
+            }
+            return
+        }
         if this.busy
             return
         if (m["type"] = "snip") {
@@ -548,7 +559,7 @@ class WebDictionaryWindow extends WebWindow {
     static selectionKeys := ["~LButton Up", "~+Left Up", "~+Right Up", "~+Up Up", "~+Down Up"]
 
     __New(text, mx, my) {
-        this.lastWord := ""
+        this.lastWord := "", this.aiSess := ""
         this.capturing := false
         super.__New("dictionary.html", 440, 420, mx, my, "quickAI 查词")
         this.selectionHook := ObjBindMethod(this, "SelectionChanged")
@@ -558,8 +569,9 @@ class WebDictionaryWindow extends WebWindow {
     }
 
     Lookup(text) {
-        word := Trim(text, " `t`r`n" Chr(34) "“”.,;:!?()[]{}")
-        if !RegExMatch(word, "i)^[a-z]+(?:['?-][a-z]+)*$")
+        word := RegExReplace(Trim(text, " `t`r`n" Chr(34) "“”.,;:!?()[]{}"), "\s+", " ")
+        ; 单词，或 2~6 个词的短语（本地词典查不到时交给 AI 解释）
+        if (StrLen(word) > 60 || !RegExMatch(word, "i)^[a-z]+(?:['’-][a-z]+)*(?: [a-z]+(?:['’-][a-z]+)*){0,5}$"))
             return
         this.lastWord := StrLower(word)
         this.Post(Map("type", "lookup", "word", word))
@@ -611,7 +623,48 @@ class WebDictionaryWindow extends WebWindow {
         }
     }
 
+    ; 本地词典没有收录：请当前引擎解释（一次性会话，换词时中止上一个）
+    OnMessage(m) {
+        switch m["type"] {
+            case "ai":
+                this._AiStop()
+                word := m.Get("word", ""), id := m.Get("id", 0)
+                kind := m.Get("phrase", 0) ? "短语" : "单词"
+                prompt := "请像英汉词典一样解释英文" kind "「" word "」。用 Markdown，不要开场白，不要客套：`n"
+                    . (kind = "单词" ? "- 第一行写音标`n" : "")
+                    . "- 按词性列出常用中文释义，每条一行，写成「**词性** 释义」，常用义在前`n"
+                    . "- 给 2 个简短的英文例句，各附中文翻译`n"
+                    . "- 如果拼写有误或不是常见英文，先指出最可能的正确写法`n"
+                    . "全文不超过 150 字。"
+                engine := EngineLabel(App.cfg.provider)
+                s := App.NewSession({args: ""})
+                this.aiSess := s
+                s.Ask(prompt, App.cfg.timeoutSec
+                    , d => (this.aiSess == s && this.gui) ? this.Post(Map("type", "aiDelta", "id", id, "text", d)) : 0
+                    , r => this._AiDone(s, id, engine, r))
+            case "aiCancel":
+                this._AiStop()
+        }
+    }
+
+    _AiDone(s, id, engine, r) {
+        if (this.aiSess != s)
+            return
+        this.aiSess := ""
+        s.Close()
+        if this.gui
+            this.Post(Map("type", "aiDone", "id", id, "ok", r.ok ? 1 : 0, "text", Trim(r.text, " `r`n"), "error", r.error, "engine", engine))
+    }
+
+    _AiStop() {
+        if !this.HasOwnProp("aiSess") || !this.aiSess
+            return
+        s := this.aiSess, this.aiSess := ""
+        s.Close()
+    }
+
     OnClose() {
+        this._AiStop()
         for key in WebDictionaryWindow.selectionKeys
             try Hotkey(key, "Off")
         WebDictionaryWindow.current := ""
