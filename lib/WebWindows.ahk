@@ -641,7 +641,7 @@ class WebDictionaryWindow extends WebWindow {
                 ClipSet(saved)
             }
         } catch as e {
-            LogError(e, "")   ; 剪贴板等偶发错误：记下来，不弹框、不影响后续查词
+            try %"LogError"%(e, "")   ; 剪贴板等偶发错误：记下来，不弹框、不影响后续查词
         } finally {
             this.capturing := false
         }
