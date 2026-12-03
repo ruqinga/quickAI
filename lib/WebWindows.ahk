@@ -15,6 +15,26 @@ DpiAt(x, y) {
     return A_ScreenDPI
 }
 
+; 剪贴板可能正被别的程序占用（打开剪贴板会失败）：重试几次，仍失败就放弃，不抛错
+; ClipSave() 返回剪贴板内容（ClipboardAll），失败返回 0；ClipSet(v) 成功返回 true
+ClipSave() {
+    loop 15 {
+        try return ClipboardAll()
+        Sleep(20)
+    }
+    return 0
+}
+ClipSet(v) {
+    loop 15 {
+        try {
+            A_Clipboard := v
+            return true
+        }
+        Sleep(20)
+    }
+    return false
+}
+
 class WebWindow {
     static byHwnd := Map()
     static envPromise := ""
@@ -602,22 +622,26 @@ class WebDictionaryWindow extends WebWindow {
             Sleep(100)
             if !this.gui || WinExist("A") != target || GetKeyState("Ctrl", "P") || GetKeyState("Alt", "P")
                 return
-            saved := ClipboardAll()
-            if !this.gui || WinExist("A") != target
+            saved := ClipSave()
+            if !IsObject(saved) || !this.gui || WinExist("A") != target
                 return
-            A_Clipboard := ""
+            if !ClipSet("")
+                return
             try {
                 if WinExist("A") != target
                     return
                 Send("^c")
                 if ClipWait(0.25) && this.gui && WinExist("A") = target {
-                    word := Trim(A_Clipboard, " `t`r`n")
-                    if StrLower(word) != this.lastWord
+                    word := ""
+                    try word := Trim(A_Clipboard, " `t`r`n")
+                    if (word != "" && StrLower(word) != this.lastWord)
                         this.Lookup(word)
                 }
             } finally {
-                A_Clipboard := saved
+                ClipSet(saved)
             }
+        } catch as e {
+            LogError(e, "")   ; 剪贴板等偶发错误：记下来，不弹框、不影响后续查词
         } finally {
             this.capturing := false
         }

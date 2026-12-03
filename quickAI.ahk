@@ -215,92 +215,106 @@ class QuickAIApp {
             sm := RadialMenu(acts, x0, y0, mode)   ; 轮盘：按方向选择，中心圈 = 取消
         }
 
-        saved := ClipboardAll()
-        A_Clipboard := ""
-        Send("^c")
-        deadline := A_TickCount + this.cfg.clipWaitSec * 1000
-        text := "", clipDone := false, idx := 0
-
-        ; 键盘模式：拦截按键（不让它们落到原程序里），修饰键放行
-        ih := ""
-        if (mode = "key") {
-            this.lastKey := ""
-            ih := InputHook("L0 I")
-            ih.KeyOpt("{All}", "NS")
-            ih.KeyOpt("{LCtrl}{RCtrl}{LAlt}{RAlt}{LShift}{RShift}{LWin}{RWin}", "-NS")
-            ih.OnKeyDown := (h, vk, sc) => (this.lastKey := (GetKeyState("Shift") ? "+" : "") GetKeyName(Format("vk{:x}sc{:x}", vk, sc)))
-            ih.Start()
-        }
-        MouseGetPos(&lastX, &lastY)
-
-        loop {
-            if !clipDone {
-                if DllCall("IsClipboardFormatAvailable", "UInt", 13) {   ; CF_UNICODETEXT
-                    try text := A_Clipboard
-                    clipDone := true
-                    sm.SetContext(StrLen(Trim(text, " `t`r`n")), Trim(text, " `t`r`n"))
-                } else if (A_TickCount > deadline) {
-                    clipDone := true
-                    sm.SetContext(0)
-                }
-                if clipDone {
-                    A_Clipboard := saved
-                    saved := ""
-                }
+        text := "", idx := 0, ih := ""
+        ; 出任何错都要关掉菜单，否则轮盘会一直停在屏幕上
+        try {
+            saved := ClipSave()
+            deadline := A_TickCount + this.cfg.clipWaitSec * 1000
+            clipDone := false
+            if (IsObject(saved) && ClipSet(""))
+                Send("^c")
+            else {   ; 剪贴板被别的程序占着：这次不读选中文字
+                clipDone := true, saved := 0
+                sm.SetContext(0)
             }
-            MouseGetPos(&mx, &my)
-            if (mode != "key" || mx != lastX || my != lastY) {   ; 键盘模式下只在鼠标移动时跟随
-                idx := sm.Track(mx, my)
-                lastX := mx, lastY := my
+
+            ; 键盘模式：拦截按键（不让它们落到原程序里），修饰键放行
+            ih := ""
+            if (mode = "key") {
+                this.lastKey := ""
+                ih := InputHook("L0 I")
+                ih.KeyOpt("{All}", "NS")
+                ih.KeyOpt("{LCtrl}{RCtrl}{LAlt}{RAlt}{LShift}{RShift}{LWin}{RWin}", "-NS")
+                ih.OnKeyDown := (h, vk, sc) => (this.lastKey := (GetKeyState("Shift") ? "+" : "") GetKeyName(Format("vk{:x}sc{:x}", vk, sc)))
+                ih.Start()
             }
-            if (mode = "hold") {
-                if !GetKeyState("RButton", "P")
-                    break
-            } else if (mode = "key") {
-                k := this.lastKey, this.lastKey := ""
-                if (k = "Escape") {
-                    idx := 0
-                    break
+            MouseGetPos(&lastX, &lastY)
+
+            loop {
+                if !clipDone {
+                    if DllCall("IsClipboardFormatAvailable", "UInt", 13) {   ; CF_UNICODETEXT
+                        try text := A_Clipboard
+                        clipDone := true
+                        sm.SetContext(StrLen(Trim(text, " `t`r`n")), Trim(text, " `t`r`n"))
+                    } else if (A_TickCount > deadline) {
+                        clipDone := true
+                        sm.SetContext(0)
+                    }
+                    if clipDone {
+                        if IsObject(saved)
+                            ClipSet(saved)
+                        saved := 0
+                    }
                 }
-                if (k ~= "^(Numpad)?[1-8]$") {
-                    n := Integer(SubStr(k, -1))
-                    if (n <= acts.Length) {
-                        idx := n
+                MouseGetPos(&mx, &my)
+                if (mode != "key" || mx != lastX || my != lastY) {   ; 键盘模式下只在鼠标移动时跟随
+                    idx := sm.Track(mx, my)
+                    lastX := mx, lastY := my
+                }
+                if (mode = "hold") {
+                    if !GetKeyState("RButton", "P")
+                        break
+                } else if (mode = "key") {
+                    k := this.lastKey, this.lastKey := ""
+                    if (k = "Escape") {
+                        idx := 0
                         break
                     }
-                } else if (k = "Enter" || k = "NumpadEnter") {
-                    idx := sm.hot
-                    break
-                } else if (k != "") {
-                    idx := sm.MoveHot(k)
+                    if (k ~= "^(Numpad)?[1-8]$") {
+                        n := Integer(SubStr(k, -1))
+                        if (n <= acts.Length) {
+                            idx := n
+                            break
+                        }
+                    } else if (k = "Enter" || k = "NumpadEnter") {
+                        idx := sm.hot
+                        break
+                    } else if (k != "") {
+                        idx := sm.MoveHot(k)
+                    }
+                    if GetKeyState("LButton", "P") {
+                        KeyWait("LButton")
+                        MouseGetPos(&mx, &my)
+                        idx := sm.Track(mx, my)
+                        break
+                    }
+                } else {
+                    if GetKeyState("Escape", "P") {
+                        idx := 0
+                        break
+                    }
+                    if (GetKeyState("LButton", "P") || GetKeyState("RButton", "P")) {
+                        KeyWait("LButton"), KeyWait("RButton")
+                        break
+                    }
                 }
-                if GetKeyState("LButton", "P") {
-                    KeyWait("LButton")
-                    MouseGetPos(&mx, &my)
-                    idx := sm.Track(mx, my)
-                    break
-                }
-            } else {
-                if GetKeyState("Escape", "P") {
-                    idx := 0
-                    break
-                }
-                if (GetKeyState("LButton", "P") || GetKeyState("RButton", "P")) {
-                    KeyWait("LButton"), KeyWait("RButton")
-                    break
-                }
+                Sleep(12)
             }
-            Sleep(12)
+            if !clipDone {   ; 松得比复制完成还快：最后再等一下
+                if ClipWait(Max(0.1, (deadline - A_TickCount) / 1000), 0)
+                    try text := A_Clipboard
+                if IsObject(saved)
+                    ClipSet(saved)
+                saved := 0
+            }
+        } catch as e {
+            LogError(e, "")
+            idx := 0
+        } finally {
+            if ih
+                try ih.Stop()
+            try sm.Destroy()
         }
-        if ih
-            ih.Stop()
-        if !clipDone {   ; 松得比复制完成还快：最后再等一下
-            if ClipWait(Max(0.1, (deadline - A_TickCount) / 1000), 0)
-                try text := A_Clipboard
-            A_Clipboard := saved
-            saved := ""
-        }
-        sm.Destroy()
         if idx
             this.RunAction(acts[idx], text, x0, y0)
     }
