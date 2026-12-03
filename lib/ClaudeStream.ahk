@@ -41,30 +41,50 @@ class ClaudeSession {
         SetTimer(this.pump, 50)   ; 待命时也要读走输出，避免管道写满卡住 claude 的启动
     }
 
-    _Spawn(cmd) {
+    ; 启动子进程：stdout（及 stderr）接到管道；stdinFile / stderrFile 给出时改为读写这些文件。
+    ; 子进程放进一个作业对象（Job）：结束时连同它启动的子进程一起结束，quickAI 退出时也会自动结束，不需要 taskkill
+    _Spawn(cmd, stdinFile := "", stderrFile := "") {
         sa := Buffer(24, 0)
         NumPut("UInt", 24, sa, 0), NumPut("Int", 1, sa, 16)          ; bInheritHandle
-        if !DllCall("CreatePipe", "Ptr*", &inR := 0, "Ptr*", &inW := 0, "Ptr", sa, "UInt", 1048576)
+        inR := inW := hErr := 0
+        if (stdinFile != "") {
+            inR := DllCall("CreateFileW", "WStr", stdinFile, "UInt", 0x80000000, "UInt", 1, "Ptr", sa, "UInt", 3, "UInt", 0x80, "Ptr", 0, "Ptr")
+            if (inR = -1)
+                throw OSError()
+        } else if !DllCall("CreatePipe", "Ptr*", &inR, "Ptr*", &inW, "Ptr", sa, "UInt", 1048576)
             throw OSError()
         if !DllCall("CreatePipe", "Ptr*", &outR := 0, "Ptr*", &outW := 0, "Ptr", sa, "UInt", 1048576)
             throw OSError()
-        DllCall("SetHandleInformation", "Ptr", inW, "UInt", 1, "UInt", 0)    ; 本端句柄不继承
+        if (stderrFile != "") {
+            hErr := DllCall("CreateFileW", "WStr", stderrFile, "UInt", 0x40000000, "UInt", 1, "Ptr", sa, "UInt", 2, "UInt", 0x80, "Ptr", 0, "Ptr")
+            if (hErr = -1)
+                hErr := 0
+        }
+        if inW
+            DllCall("SetHandleInformation", "Ptr", inW, "UInt", 1, "UInt", 0)    ; 本端句柄不继承
         DllCall("SetHandleInformation", "Ptr", outR, "UInt", 1, "UInt", 0)
         si := Buffer(104, 0)
         NumPut("UInt", 104, si, 0)
         NumPut("UInt", 0x100, si, 60)                                 ; STARTF_USESTDHANDLES
-        NumPut("Ptr", inR, si, 80), NumPut("Ptr", outW, si, 88), NumPut("Ptr", outW, si, 96)   ; stderr 并入 stdout
+        NumPut("Ptr", inR, si, 80), NumPut("Ptr", outW, si, 88), NumPut("Ptr", hErr ? hErr : outW, si, 96)
         pi := Buffer(24, 0)
         cl := Buffer(StrLen(cmd) * 2 + 2), StrPut(cmd, cl, "UTF-16")
         ok := DllCall("CreateProcessW", "Ptr", 0, "Ptr", cl, "Ptr", 0, "Ptr", 0, "Int", 1
-            , "UInt", 0x08000000, "Ptr", 0, "WStr", ClaudeSession.workDir, "Ptr", si, "Ptr", pi)   ; CREATE_NO_WINDOW
-        DllCall("CloseHandle", "Ptr", inR), DllCall("CloseHandle", "Ptr", outW)
+            , "UInt", 0x08000004, "Ptr", 0, "WStr", ClaudeSession.workDir, "Ptr", si, "Ptr", pi)   ; CREATE_NO_WINDOW | CREATE_SUSPENDED
+        for h in [inR, outW, hErr]
+            if h
+                DllCall("CloseHandle", "Ptr", h)
         if !ok {
-            DllCall("CloseHandle", "Ptr", inW), DllCall("CloseHandle", "Ptr", outR)
+            if inW
+                DllCall("CloseHandle", "Ptr", inW)
+            DllCall("CloseHandle", "Ptr", outR)
             throw OSError()
         }
         this.hProc := NumGet(pi, 0, "Ptr")
-        DllCall("CloseHandle", "Ptr", NumGet(pi, 8, "Ptr"))
+        hThread := NumGet(pi, 8, "Ptr")
+        this.hJob := ProcessJob.Create(this.hProc)
+        DllCall("ResumeThread", "Ptr", hThread)
+        DllCall("CloseHandle", "Ptr", hThread)
         this.pid := NumGet(pi, 16, "UInt")
         this.hIn := inW, this.hOut := outR
     }
@@ -200,18 +220,15 @@ class ClaudeSession {
         this.closed := true
         if this.HasOwnProp("pump")
             SetTimer(this.pump, 0)
-        if this.pid {
+        if this.pid
             ClaudeSession.all.Delete(this.pid)
-            if this.Alive_Raw()
-                try Run(A_ComSpec ' /c taskkill /T /F /PID ' this.pid ' >nul 2>&1', , "Hide")
-        }
+        ProcessJob.Kill(this)   ; 连同子进程一起结束
         for h in [this.hIn, this.hOut, this.hProc]
             if h
                 DllCall("CloseHandle", "Ptr", h)
         this.hIn := this.hOut := this.hProc := 0
     }
 
-    Alive_Raw() => this.hProc && DllCall("WaitForSingleObject", "Ptr", this.hProc, "UInt", 0, "UInt") != 0
 
     static CloseAll() {
         for pid, s in ClaudeSession.all.Clone()
@@ -283,5 +300,32 @@ class ClaudePool {
         ClaudePool.enabled := false
         ClaudePool._Drop()
         ClaudeSession.CloseAll()
+    }
+}
+
+; 作业对象：一个子进程（及其子进程）一个 Job；关闭 Job 句柄即全部结束
+class ProcessJob {
+    static Create(hProc) {
+        hJob := DllCall("CreateJobObjectW", "Ptr", 0, "Ptr", 0, "Ptr")
+        if !hJob
+            return 0
+        info := Buffer(A_PtrSize = 8 ? 144 : 112, 0)          ; JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+        NumPut("UInt", 0x2000, info, 16)                      ; LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        DllCall("SetInformationJobObject", "Ptr", hJob, "Int", 9, "Ptr", info, "UInt", info.Size)
+        if !DllCall("AssignProcessToJobObject", "Ptr", hJob, "Ptr", hProc) {
+            DllCall("CloseHandle", "Ptr", hJob)
+            return 0
+        }
+        return hJob
+    }
+
+    static Kill(s) {
+        if (s.HasOwnProp("hJob") && s.hJob) {
+            DllCall("TerminateJobObject", "Ptr", s.hJob, "UInt", 1)
+            DllCall("CloseHandle", "Ptr", s.hJob)
+            s.hJob := 0
+        } else if (s.hProc && DllCall("WaitForSingleObject", "Ptr", s.hProc, "UInt", 0, "UInt") != 0) {
+            DllCall("TerminateProcess", "Ptr", s.hProc, "UInt", 1)
+        }
     }
 }

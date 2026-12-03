@@ -9,31 +9,46 @@
   .top { background: var(--panel); }
   main { flex: 1; min-height: 0; padding: 18px 22px 8px; }
 
-  h2 { font-size: 11px; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; color: var(--sub);
-    margin: 18px 4px 8px; }
+  h2 { font-size: 11px; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; color: var(--sub); margin: 22px 4px 8px; }
   main > h2:first-child { margin-top: 0; }
-  section h2 { margin-top: 22px; }
+  .cat { display: flex; align-items: baseline; gap: 8px; margin: 4px 4px 8px; font-size: 12.5px; font-weight: 650; }
+  .cat small { font-weight: 400; color: var(--sub); font-size: 11.5px; }
+  .cat + .engines { margin-bottom: 14px; }
 
-  /* 分组卡片：每行左边是名称和说明，右边是控件 */
   .group { background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
   .row { display: flex; align-items: center; gap: 14px; padding: 11px 16px; min-height: 48px; }
-  .row + .row { border-top: 1px solid #eeeff2; }
+  .row + .row, .row + details, details + .row { border-top: 1px solid #eeeff2; }
   .row .name { flex: 1; min-width: 0; font-size: 13px; }
   .row .name small { display: block; color: var(--sub); font-size: 11.5px; line-height: 1.45; margin-top: 1px; }
   .row.stack { flex-direction: column; align-items: stretch; gap: 7px; }
   .row.stack .name { flex: none; }
+  .row.head { background: #fafafb; }
+  .row.head .name { font-size: 14px; font-weight: 650; }
+  .row.head .name small { font-weight: 400; }
 
-  /* 引擎选择 */
+  /* 引擎卡片 */
   .engines { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
   .engine { position: relative; text-align: left; border: 1.5px solid var(--line); background: #fff; border-radius: 12px;
-    padding: 12px 14px 11px; transition: border-color .12s, box-shadow .12s; }
+    padding: 11px 14px 10px; min-height: 62px; transition: border-color .12s, box-shadow .12s; overflow: hidden; }
   .engine:hover { border-color: #c9ccd3; }
-  .engine.on { border-color: var(--accent); box-shadow: 0 0 0 3px #007aff1a; }
-  .engine b { display: block; font-size: 13.5px; font-weight: 650; }
-  .engine span { display: block; font-size: 11px; color: var(--sub); line-height: 1.45; margin-top: 2px; }
-  .engine .state { position: absolute; top: 12px; right: 12px; width: 8px; height: 8px; border-radius: 50%; background: #c9ccd3; }
+  .engine.sel { border-color: #9cc5ff; box-shadow: 0 0 0 3px #007aff14; }
+  .engine.cur { border-color: var(--accent); }
+  .engine b { display: block; font-size: 13.5px; font-weight: 650; padding-right: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .engine span { display: block; font-size: 11px; color: var(--sub); line-height: 1.45; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .engine .state { position: absolute; top: 13px; right: 12px; width: 8px; height: 8px; border-radius: 50%; background: #c9ccd3; }
   .engine .state.ok { background: var(--ok); }
   .engine .state.bad { background: #f0a43a; }
+  .engine .badge { position: absolute; right: 8px; bottom: 7px; font-size: 10px; font-weight: 650; color: #fff; background: var(--accent);
+    border-radius: 5px; padding: 0 5px; line-height: 16px; }
+  .engine.add { border-style: dashed; color: var(--sub); display: grid; place-items: center; text-align: center; font-size: 12.5px; }
+  .engine.add:hover { color: var(--accent); border-color: #9cc5ff; }
+
+  .menu { position: absolute; z-index: 50; background: #fff; border: 1px solid var(--line); border-radius: 10px;
+    box-shadow: 0 10px 30px #0000001f; padding: 5px; min-width: 260px; }
+  .menu button { display: flex; width: 100%; gap: 10px; align-items: baseline; border: 0; background: none; text-align: left;
+    padding: 7px 10px; border-radius: 6px; font-size: 12.5px; }
+  .menu button:hover { background: var(--soft); }
+  .menu button small { color: var(--sub); font-size: 11px; margin-left: auto; }
 
   input[type=text], input[type=password], input[type=number], select {
     font: inherit; font-size: 12.5px; color: var(--ink); background: #fff;
@@ -41,23 +56,24 @@
     transition: border-color .12s, box-shadow .12s; user-select: text; }
   input:focus, select:focus { border-color: #007aff88; box-shadow: 0 0 0 3px #007aff1a; }
   input.mono { font-family: "Cascadia Code", Consolas, monospace; font-size: 12px; }
-  .field { display: flex; gap: 8px; }
+  input.bad { border-color: #f0a43a; }
+  .field { display: flex; gap: 8px; align-items: center; }
   .field input { flex: 1; min-width: 0; }
   .field .btn { flex: none; height: 30px; padding: 0 12px; }
+  .w200 { width: 220px; }
   .num { width: 92px; text-align: right; }
   .unit { color: var(--sub); font-size: 12px; margin-left: -6px; }
   .hint { font-size: 11.5px; color: var(--sub); display: flex; align-items: center; gap: 6px; min-height: 18px; word-break: break-all; }
   .hint.ok { color: #23804f; }
   .hint.bad { color: #b4661a; }
-  .hint.err { color: var(--danger); }
+  .hint.err { color: var(--danger); white-space: pre-wrap; }
   .hint .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+  code { font-family: "Cascadia Code", Consolas, monospace; font-size: 11px; background: var(--soft); padding: 0 4px; border-radius: 4px; }
 
-  /* 分段选择 */
   .seg { display: inline-flex; background: #eeeff2; border-radius: 8px; padding: 2px; }
   .seg button { border: 0; background: none; border-radius: 6px; padding: 3px 12px; font-size: 12px; color: var(--ink); }
   .seg button.on { background: #fff; box-shadow: 0 1px 2px #0000001f; font-weight: 600; }
 
-  /* 开关 */
   .switch { position: relative; width: 38px; height: 22px; flex: none; }
   .switch input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
   .switch i { position: absolute; inset: 0; border-radius: 11px; background: #dfe1e6; transition: background .15s; pointer-events: none; }
@@ -69,7 +85,10 @@
 
   .eye { border: 0; background: none; color: var(--sub); font-size: 12px; padding: 0 4px; }
   .eye:hover { color: var(--accent); }
-  details summary { cursor: pointer; font-size: 12px; color: var(--sub); list-style: none; padding: 9px 16px; border-top: 1px solid #eeeff2; }
+  .btn.danger { color: var(--danger); }
+  .btn.danger:hover { background: #fdf1f0; }
+  .cur-tag { font-size: 12px; color: var(--accent); font-weight: 600; }
+  details summary { cursor: pointer; font-size: 12px; color: var(--sub); list-style: none; padding: 9px 16px; }
   details summary::-webkit-details-marker { display: none; }
   details summary::before { content: '›'; display: inline-block; margin-right: 6px; transition: transform .12s; }
   details[open] summary::before { transform: rotate(90deg); }
@@ -93,86 +112,14 @@
 
   <main id="main" class="scroll">
     <h2>AI 引擎</h2>
-    <div class="engines" role="radiogroup" aria-label="AI 引擎">
-      <button class="engine" data-engine="claude" role="radio"><i class="state" id="st-claude"></i><b>Claude</b><span>本机 Claude Code CLI</span></button>
-      <button class="engine" data-engine="codex" role="radio"><i class="state" id="st-codex"></i><b>Codex</b><span>本机 Codex CLI</span></button>
-      <button class="engine" data-engine="deepseek" role="radio"><i class="state" id="st-deepseek"></i><b>DeepSeek</b><span>API Key，无需安装 CLI</span></button>
-    </div>
-    <p class="hint" style="margin:8px 4px 0">切换后对新打开的窗口生效，已打开的对话保持原引擎。</p>
+    <div class="cat">本地 Agent <small>本机已登录的命令行工具，不限品牌</small></div>
+    <div class="engines" id="local-list"></div>
+    <div class="cat">API <small>OpenAI 兼容接口，填好 Key 即可用，不用装软件</small></div>
+    <div class="engines" id="api-list"></div>
+    <p class="hint" style="margin:-4px 4px 12px">点卡片查看和修改；圆点：绿 = 可用，橙 = 缺少程序或 Key；蓝框 = 当前引擎。</p>
 
-    <!-- Claude -->
-    <section data-panel="claude">
-      <h2>Claude</h2>
-      <div class="group">
-        <div class="row stack">
-          <div class="name">程序路径<small>留空自动检测（PATH、~/.local/bin、npm、winget、scoop）</small></div>
-          <div class="field"><input type="text" class="mono" id="ClaudePath" placeholder="自动检测" spellcheck="false"><button class="btn" data-browse="claude">浏览…</button></div>
-          <div class="hint" id="hint-claude"></div>
-        </div>
-        <div class="row">
-          <div class="name">预热加速<small>后台常驻一个 claude 进程，首字快 2~4 秒，约占 200 MB 内存</small></div>
-          <label class="switch"><input type="checkbox" id="Warm"><i></i></label>
-        </div>
-        <details>
-          <summary>高级：命令行参数</summary>
-          <div class="row stack" style="border-top:0;padding-top:0">
-            <input type="text" class="mono" id="ExtraArgs" spellcheck="false">
-            <div class="hint">默认 <code>--tools "" --safe-mode --model sonnet</code>：不给工具、不加载插件，回复更快更干净。</div>
-          </div>
-        </details>
-      </div>
-    </section>
-
-    <!-- Codex -->
-    <section data-panel="codex">
-      <h2>Codex</h2>
-      <div class="group">
-        <div class="row stack">
-          <div class="name">程序路径<small>留空自动检测；需先在终端运行 <code>codex login</code></small></div>
-          <div class="field"><input type="text" class="mono" id="CodexPath" placeholder="自动检测" spellcheck="false"><button class="btn" data-browse="codex">浏览…</button></div>
-          <div class="hint" id="hint-codex"></div>
-        </div>
-        <div class="row">
-          <div class="name">模型<small>留空使用 Codex CLI 的默认模型</small></div>
-          <input type="text" class="mono" id="CodexModel" placeholder="默认" spellcheck="false" style="width:200px">
-        </div>
-      </div>
-    </section>
-
-    <!-- DeepSeek -->
-    <section data-panel="deepseek">
-      <h2>DeepSeek</h2>
-      <div class="group">
-        <div class="row stack">
-          <div class="name">API Key<small>在 <a class="link" id="ds-site">platform.deepseek.com</a> 创建。保存在本机 actions.ini（不会提交到 git）</small></div>
-          <div class="field">
-            <input type="password" class="mono" id="DeepSeekApiKey" placeholder="sk-…" spellcheck="false" autocomplete="off">
-            <button class="eye" id="eye" title="显示 / 隐藏">显示</button>
-            <button class="btn" id="test">测试连接</button>
-          </div>
-          <div class="hint" id="hint-deepseek"></div>
-        </div>
-        <div class="row">
-          <div class="name">模型<small id="model-desc"></small></div>
-          <select id="ds-model-pick" style="width:200px">
-            <option value="deepseek-chat">deepseek-chat · 快速</option>
-            <option value="deepseek-reasoner">deepseek-reasoner · 推理</option>
-            <option value="custom">自定义…</option>
-          </select>
-        </div>
-        <div class="row" id="ds-custom-row" hidden>
-          <div class="name">自定义模型名</div>
-          <input type="text" class="mono" id="DeepSeekModel" spellcheck="false" style="width:200px">
-        </div>
-        <details>
-          <summary>高级：接口地址</summary>
-          <div class="row stack" style="border-top:0;padding-top:0">
-            <input type="text" class="mono" id="DeepSeekBaseUrl" placeholder="https://api.deepseek.com" spellcheck="false">
-            <div class="hint">任何 OpenAI 兼容接口都可以（请求 <code>/chat/completions</code>）。截图功能需要支持图片的引擎，DeepSeek 暂不支持。</div>
-          </div>
-        </details>
-      </div>
-    </section>
+    <!-- 选中卡片的详情 -->
+    <div class="group" id="panel"></div>
 
     <h2>触发方式</h2>
     <div class="group">
@@ -223,62 +170,324 @@
     <button class="btn primary" id="save">保存</button>
   </footer>
 
+<!-- 固定字段：Claude / Codex 的详情（渲染时移进 #panel） -->
+<template id="tpl-claude">
+  <div class="row stack">
+    <div class="name">程序路径<small>留空自动检测（PATH、~/.local/bin、npm、winget、scoop）。需先在终端运行 <code>claude</code> 并 <code>/login</code></small></div>
+    <div class="field"><input type="text" class="mono" data-f="ClaudePath" placeholder="自动检测" spellcheck="false"><button class="btn" data-act="browse-claude">浏览…</button></div>
+    <div class="hint" data-hint="claude"></div>
+  </div>
+  <div class="row">
+    <div class="name">预热加速<small>后台常驻一个 claude 进程，首字快 2~4 秒，约占 200 MB 内存</small></div>
+    <label class="switch"><input type="checkbox" data-f="Warm"><i></i></label>
+  </div>
+  <details>
+    <summary>高级：命令行参数</summary>
+    <div class="row stack" style="padding-top:0">
+      <input type="text" class="mono" data-f="ExtraArgs" spellcheck="false">
+      <div class="hint">默认 <code>--tools "" --safe-mode --model sonnet</code>：不给工具、不加载插件，回复更快更干净。</div>
+    </div>
+  </details>
+</template>
+<template id="tpl-codex">
+  <div class="row stack">
+    <div class="name">程序路径<small>留空自动检测。需先在终端运行 <code>codex login</code></small></div>
+    <div class="field"><input type="text" class="mono" data-f="CodexPath" placeholder="自动检测" spellcheck="false"><button class="btn" data-act="browse-codex">浏览…</button></div>
+    <div class="hint" data-hint="codex"></div>
+  </div>
+  <div class="row">
+    <div class="name">模型<small>留空使用 Codex CLI 的默认模型</small></div>
+    <input type="text" class="mono w200" data-f="CodexModel" placeholder="默认" spellcheck="false">
+  </div>
+</template>
+
 <script src="common.js"></script>
 <script>
   wireTopBar();
-  const main = $('main');
-  let engine = 'claude', envKey = false, keyHotkey = '', detectTimer = 0;
-  const MODELS = { 'deepseek-chat': '通用对话与翻译，速度快', 'deepseek-reasoner': '先思考再回答，更慢但更严谨（思考过程不显示）' };
+  const main = $('main'), panel = $('panel');
+  const S = { cfg: {}, agents: [], apis: [], agentPaths: [], envKeys: new Set(), detect: {}, provider: 'claude', sel: { kind: 'claude', idx: 0 } };
+  let keyHotkey = '', detectTimer = 0, agentTimer = 0, testSeq = 0;
+
+  // 常用 OpenAI 兼容服务（模型名可改；点“获取列表”可从接口读取可用模型）
+  const API_PRESETS = [
+    { name: 'DeepSeek', label: 'DeepSeek', baseUrl: 'https://api.deepseek.com', model: 'deepseek-chat', vision: 0, site: 'https://platform.deepseek.com/api_keys', models: ['deepseek-chat', 'deepseek-reasoner'] },
+    { name: 'Qwen', label: '通义千问（阿里云百炼）', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus', vision: 0, site: 'https://bailian.console.aliyun.com/', models: ['qwen-plus', 'qwen-turbo', 'qwen-max', 'qwen-vl-plus'] },
+    { name: 'Kimi', label: 'Kimi（月之暗面）', baseUrl: 'https://api.moonshot.cn/v1', model: 'moonshot-v1-8k', vision: 0, site: 'https://platform.moonshot.cn/console/api-keys', models: ['moonshot-v1-8k', 'moonshot-v1-32k'] },
+    { name: 'GLM', label: '智谱 GLM', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4-flash', vision: 0, site: 'https://open.bigmodel.cn/usercenter/apikeys', models: ['glm-4-flash', 'glm-4-plus', 'glm-4v-flash'] },
+    { name: 'SiliconFlow', label: '硅基流动', baseUrl: 'https://api.siliconflow.cn/v1', model: 'deepseek-ai/DeepSeek-V3', vision: 0, site: 'https://cloud.siliconflow.cn/account/ak', models: [] },
+    { name: 'OpenAI', label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', vision: 1, site: 'https://platform.openai.com/api-keys', models: ['gpt-4o-mini', 'gpt-4o'] },
+    { name: 'OpenRouter', label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', model: 'openai/gpt-4o-mini', vision: 1, site: 'https://openrouter.ai/keys', models: [] },
+    { name: 'Ollama', label: 'Ollama（本机，无需 Key）', baseUrl: 'http://localhost:11434/v1', model: 'qwen2.5', vision: 0, site: '', models: [] },
+    { name: 'API', label: '自定义…', baseUrl: '', model: '', vision: 0, site: '', models: [] },
+  ];
+  const AGENT_PRESETS = [
+    { name: 'Gemini', label: 'Gemini CLI', command: 'gemini' },
+    { name: 'Qwen Code', label: 'Qwen Code', command: 'qwen' },
+    { name: 'Ollama', label: 'Ollama（本机模型）', command: 'ollama run qwen2.5' },
+    { name: 'Agent', label: '自定义命令…', command: '' },
+  ];
+
+  const isLocal = u => /^https?:\/\/(localhost|127\.|\[::1\])/i.test(u || '');
+  const envName = n => { const s = String(n || '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, ''); return s ? s + '_API_KEY' : ''; };
+  const idOf = (kind, idx) => kind === 'claude' || kind === 'codex' ? kind : kind + ':' + (kind === 'api' ? S.apis : S.agents)[idx]?.name;
+  const hostOf = u => { try { return new URL(u).host; } catch { return u || '未填写地址'; } };
+  const presetFor = a => API_PRESETS.find(p => p.baseUrl && a.baseUrl && a.baseUrl.replace(/\/+$/, '') === p.baseUrl);
 
   function reportSize() {
-    requestAnimationFrame(() => {
-      const natural = window.innerHeight - main.clientHeight + main.scrollHeight;
-      host.send('size', { h: Math.ceil(natural) });
+    requestAnimationFrame(() => host.send('size', { h: Math.ceil(window.innerHeight - main.clientHeight + main.scrollHeight) }));
+  }
+
+  function engineOk(kind, idx) {
+    if (kind === 'claude' || kind === 'codex') return !!S.detect[kind];
+    if (kind === 'agent') return !!S.agentPaths[idx];
+    const a = S.apis[idx];
+    return !!(a.baseUrl && a.model && (a.apiKey || S.envKeys.has(envName(a.name)) || isLocal(a.baseUrl)));
+  }
+
+  // ---------- 卡片 ----------
+  function card(kind, idx, title, sub) {
+    const b = document.createElement('button');
+    b.className = 'engine';
+    if (S.sel.kind === kind && S.sel.idx === idx) b.classList.add('sel');
+    if (S.provider === idOf(kind, idx)) b.classList.add('cur');
+    b.innerHTML = `<i class="state ${engineOk(kind, idx) ? 'ok' : 'bad'}"></i><b></b><span></span>` + (S.provider === idOf(kind, idx) ? '<em class="badge">当前</em>' : '');
+    b.querySelector('b').textContent = title;
+    b.querySelector('span').textContent = sub;
+    b.onclick = () => { S.sel = { kind, idx }; renderCards(); renderPanel(); };
+    return b;
+  }
+
+  function addCard(text, onPick, presets) {
+    const b = document.createElement('button');
+    b.className = 'engine add';
+    b.textContent = text;
+    b.onclick = e => { e.stopPropagation(); showMenu(b, presets, onPick); };
+    return b;
+  }
+
+  function renderCards() {
+    const L = $('local-list'), A = $('api-list');
+    L.replaceChildren(card('claude', 0, 'Claude', 'Claude Code CLI'), card('codex', 0, 'Codex', 'Codex CLI'));
+    S.agents.forEach((a, i) => L.append(card('agent', i, a.name || '未命名', a.command || '未填写命令')));
+    L.append(addCard('＋ 添加本地 agent', p => addAgent(p), AGENT_PRESETS));
+    A.replaceChildren();
+    S.apis.forEach((a, i) => A.append(card('api', i, a.name || '未命名', (a.model || '未填模型') + ' · ' + hostOf(a.baseUrl))));
+    A.append(addCard('＋ 添加 API', p => addApi(p), API_PRESETS));
+    reportSize();
+  }
+
+  function showMenu(anchor, presets, onPick) {
+    document.querySelector('.menu')?.remove();
+    const m = document.createElement('div');
+    m.className = 'menu';
+    for (const p of presets) {
+      const b = document.createElement('button');
+      b.innerHTML = '<span></span><small></small>';
+      b.firstChild.textContent = p.label;
+      b.lastChild.textContent = p.baseUrl ? hostOf(p.baseUrl) : p.command || '';
+      b.onclick = () => { m.remove(); onPick(p); };
+      m.append(b);
+    }
+    document.body.append(m);
+    const r = anchor.getBoundingClientRect();
+    m.style.left = Math.min(r.left, window.innerWidth - m.offsetWidth - 10) + 'px';
+    m.style.top = (r.bottom + 4 + m.offsetHeight > window.innerHeight ? r.top - m.offsetHeight - 4 : r.bottom + 4) + 'px';
+  }
+  document.addEventListener('click', e => { if (!e.target.closest('.menu')) document.querySelector('.menu')?.remove(); });
+
+  function uniqueName(list, base) {
+    let n = base, i = 2;
+    while (list.some(x => x.name.toLowerCase() === n.toLowerCase())) n = base + ' ' + i++;
+    return n;
+  }
+  function addApi(p) {
+    S.apis.push({ name: uniqueName(S.apis, p.name), baseUrl: p.baseUrl, apiKey: '', model: p.model, vision: p.vision });
+    S.sel = { kind: 'api', idx: S.apis.length - 1 };
+    renderCards(); renderPanel();
+    panel.querySelector(p.baseUrl ? '[data-a=apiKey]' : '[data-a=baseUrl]')?.focus();
+  }
+  function addAgent(p) {
+    S.agents.push({ name: uniqueName(S.agents, p.name), command: p.command });
+    S.agentPaths.push('');
+    S.sel = { kind: 'agent', idx: S.agents.length - 1 };
+    renderCards(); renderPanel();
+    host.send('detectAgent', { idx: S.agents.length - 1, command: p.command });
+    panel.querySelector('[data-a=command]')?.focus();
+  }
+
+  // ---------- 详情面板 ----------
+  function headRow(title, sub, removable) {
+    const id = idOf(S.sel.kind, S.sel.idx), cur = S.provider === id;
+    const r = document.createElement('div');
+    r.className = 'row head';
+    r.innerHTML = `<div class="name"></div>` + (cur ? '<span class="cur-tag">✓ 当前引擎</span>' : '<button class="btn primary" data-act="use">设为当前引擎</button>')
+      + (removable ? '<button class="btn danger" data-act="remove">删除</button>' : '');
+    r.firstChild.textContent = title;
+    if (sub) { const s = document.createElement('small'); s.textContent = sub; r.firstChild.append(s); }
+    return r;
+  }
+
+  function renderPanel() {
+    const { kind, idx } = S.sel;
+    panel.replaceChildren();
+    if (kind === 'claude' || kind === 'codex') {
+      panel.append(headRow(kind === 'claude' ? 'Claude' : 'Codex', kind === 'claude' ? '本机 Claude Code，使用已登录的账号' : '本机 Codex CLI，使用已登录的账号', false));
+      panel.append($('tpl-' + kind).content.cloneNode(true));
+      panel.querySelectorAll('[data-f]').forEach(el => {
+        const k = el.dataset.f;
+        if (el.type === 'checkbox') { el.checked = !!+S.cfg[k]; el.onchange = () => S.cfg[k] = el.checked ? 1 : 0; }
+        else { el.value = S.cfg[k] ?? ''; el.oninput = () => { S.cfg[k] = el.value; if (k.endsWith('Path')) scheduleDetect(); }; }
+      });
+      showDetect();
+    } else if (kind === 'agent') {
+      const a = S.agents[idx];
+      panel.append(headRow(a.name || '未命名', '本地命令行 agent', true));
+      panel.insertAdjacentHTML('beforeend', `
+        <div class="row"><div class="name">名称</div><input type="text" class="w200" data-a="name" spellcheck="false"></div>
+        <div class="row stack">
+          <div class="name">命令<small>提示词从标准输入传入，回答从标准输出读取。命令里写 <code>{file}</code> 会换成提示词文件的路径。<br>例：<code>gemini</code>、<code>qwen</code>、<code>ollama run qwen2.5</code></small></div>
+          <div class="field"><input type="text" class="mono" data-a="command" spellcheck="false" placeholder="程序名或完整路径，后面可跟参数"><button class="btn" data-act="browse-agent">浏览…</button></div>
+          <div class="hint" data-hint="agent"></div>
+        </div>
+        <div class="row stack">
+          <div class="field"><button class="btn" data-act="test-agent">测试</button><div class="hint" data-hint="test" style="flex:1"></div></div>
+          <div class="hint">命令行 agent 不能直接看图：截图会先在本机识别出文字再发送。多轮对话时会把之前的对话一并发过去。</div>
+        </div>`);
+      bindObj(a, 'agent');
+      showAgentPath();
+    } else {
+      const a = S.apis[idx], p = presetFor(a);
+      panel.append(headRow(a.name || '未命名', 'OpenAI 兼容接口' + (p ? ' · ' + p.label : ''), true));
+      panel.insertAdjacentHTML('beforeend', `
+        <div class="row"><div class="name">名称<small>也决定环境变量名：<code data-env></code></small></div><input type="text" class="w200" data-a="name" spellcheck="false"></div>
+        <div class="row stack">
+          <div class="name">接口地址<small>会请求 <code>&lt;地址&gt;/chat/completions</code></small></div>
+          <input type="text" class="mono" data-a="baseUrl" spellcheck="false" placeholder="https://…/v1">
+        </div>
+        <div class="row stack">
+          <div class="name">API Key<small data-site></small></div>
+          <div class="field">
+            <input type="password" class="mono" data-a="apiKey" placeholder="sk-…" spellcheck="false" autocomplete="off">
+            <button class="eye" data-act="eye">显示</button>
+          </div>
+          <div class="hint" data-hint="key"></div>
+        </div>
+        <div class="row stack">
+          <div class="name">模型</div>
+          <div class="field"><input type="text" class="mono" data-a="model" list="model-list" spellcheck="false"><datalist id="model-list"></datalist><button class="btn" data-act="models">获取列表</button></div>
+          <div class="hint" data-hint="models"></div>
+        </div>
+        <div class="row">
+          <div class="name">模型能看图<small>开启：截图直接发给模型。关闭：截图先在本机识别出文字（Windows OCR，离线）再发送</small></div>
+          <label class="switch"><input type="checkbox" data-a="vision"><i></i></label>
+        </div>
+        <div class="row stack">
+          <div class="field"><button class="btn" data-act="test-api">测试连接</button><div class="hint" data-hint="test" style="flex:1"></div></div>
+        </div>`);
+      bindObj(a, 'api');
+      fillModels(p ? p.models : []);
+      const site = panel.querySelector('[data-site]');
+      if (p && p.site) { site.innerHTML = '在 <a class="link"></a> 创建。保存在本机 actions.ini（不会提交到 git）'; site.querySelector('a').textContent = hostOf(p.site); site.querySelector('a').onclick = () => host.send('openUrl', { url: p.site }); }
+      else site.textContent = '保存在本机 actions.ini（不会提交到 git）';
+      showKeyState();
+    }
+    panel.querySelectorAll('[data-act]').forEach(b => b.onclick = () => act(b.dataset.act, b));
+    reportSize();
+  }
+
+  function bindObj(o, kind) {
+    panel.querySelectorAll('[data-a]').forEach(el => {
+      const k = el.dataset.a;
+      if (el.type === 'checkbox') { el.checked = !!+o[k]; el.onchange = () => { o[k] = el.checked ? 1 : 0; }; return; }
+      el.value = o[k] ?? '';
+      el.oninput = () => {
+        const oldId = idOf(S.sel.kind, S.sel.idx);
+        o[k] = el.value.trim();
+        if (k === 'name') {
+          if (S.provider === oldId) S.provider = idOf(S.sel.kind, S.sel.idx);
+          panel.querySelector('.row.head .name').firstChild.textContent = o.name || '未命名';
+        }
+        if (kind === 'agent' && k === 'command') { clearTimeout(agentTimer); const i = S.sel.idx; agentTimer = setTimeout(() => host.send('detectAgent', { idx: i, command: o.command }), 400); }
+        if (kind === 'api') showKeyState();
+        refreshCards();
+      };
     });
   }
 
-  function setEngine(e) {
-    engine = e;
-    document.querySelectorAll('.engine').forEach(b => { b.classList.toggle('on', b.dataset.engine === e); b.setAttribute('aria-checked', b.dataset.engine === e); });
-    document.querySelectorAll('[data-panel]').forEach(p => p.hidden = p.dataset.panel !== e);
-    $('msg').textContent = '';
-    reportSize();
-  }
+  // 只更新卡片文字与状态，不重建面板（保持输入焦点）
+  function refreshCards() { const f = document.activeElement; renderCards(); f?.focus?.(); }
 
-  function setHint(id, cls, text) {
-    const h = $(id);
-    h.className = 'hint ' + cls;
-    h.innerHTML = text ? '<span class="dot"></span>' : '';
-    h.append(text || '');
-  }
-
-  function showDetect(d) {
-    for (const k of ['claude', 'codex']) {
-      const typed = $(k === 'claude' ? 'ClaudePath' : 'CodexPath').value.trim();
-      if (d[k]) setHint('hint-' + k, 'ok', (typed ? '已找到：' : '自动检测到：') + d[k]);
-      else setHint('hint-' + k, 'bad', typed ? '该路径不存在或不是程序文件' : '未检测到，请安装或手动指定路径');
-      $('st-' + k).className = 'state ' + (d[k] ? 'ok' : 'bad');
+  function act(a, btn) {
+    const { kind, idx } = S.sel;
+    if (a === 'use') { S.provider = idOf(kind, idx); renderCards(); renderPanel(); }
+    else if (a === 'remove') {
+      const list = kind === 'api' ? S.apis : S.agents;
+      if (S.provider === idOf(kind, idx)) S.provider = 'claude';
+      list.splice(idx, 1);
+      if (kind === 'agent') S.agentPaths.splice(idx, 1);
+      S.sel = list.length ? { kind, idx: Math.min(idx, list.length - 1) } : { kind: 'claude', idx: 0 };
+      renderCards(); renderPanel();
+    }
+    else if (a === 'browse-claude' || a === 'browse-codex') host.send('browse', { target: a.slice(7), current: S.cfg[a === 'browse-claude' ? 'ClaudePath' : 'CodexPath'] });
+    else if (a === 'browse-agent') host.send('browse', { target: 'agent:' + idx, current: '' });
+    else if (a === 'eye') { const k = panel.querySelector('[data-a=apiKey]'); const show = k.type === 'password'; k.type = show ? 'text' : 'password'; btn.textContent = show ? '隐藏' : '显示'; }
+    else if (a === 'test-api' || a === 'test-agent') {
+      btn.disabled = true;
+      const key = ++testSeq;
+      setHint('test', '', kind === 'api' ? '正在连接…' : '正在运行命令…（第一次可能较慢）');
+      if (kind === 'api') host.send('testApi', { key, api: S.apis[idx] });
+      else host.send('testAgent', { key, agent: S.agents[idx] });
+    }
+    else if (a === 'models') {
+      btn.disabled = true;
+      setHint('models', '', '正在获取…');
+      host.send('models', { key: ++testSeq, api: S.apis[idx] });
     }
   }
 
-  function showKeyState() {
-    const has = $('DeepSeekApiKey').value.trim() !== '';
-    if (has) setHint('hint-deepseek', '', '');
-    else if (envKey) setHint('hint-deepseek', 'ok', '未填写，将使用环境变量 DEEPSEEK_API_KEY');
-    else setHint('hint-deepseek', 'bad', '未填写 API Key');
-    $('st-deepseek').className = 'state ' + (has || envKey ? 'ok' : 'bad');
-  }
-
-  function syncModel() {
-    const v = $('ds-model-pick').value;
-    $('ds-custom-row').hidden = v !== 'custom';
-    if (v !== 'custom') $('DeepSeekModel').value = v;
-    $('model-desc').textContent = MODELS[v] || '填写接口支持的模型名';
+  function setHint(name, cls, text) {
+    const h = panel.querySelector(`[data-hint=${name}]`);
+    if (!h) return;
+    h.className = 'hint ' + cls;
+    h.innerHTML = text ? '<span class="dot"></span>' : '';
+    h.append(text || '');
     reportSize();
   }
 
-  // ---- 快捷键：按下组合键 → AHK 写法（^ Ctrl，! Alt，+ Shift，# Win）----
-  const KEYNAMES = { ' ': 'Space', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Escape: 'Esc' };
+  function showDetect() {
+    for (const k of ['claude', 'codex']) {
+      const typed = (S.cfg[k === 'claude' ? 'ClaudePath' : 'CodexPath'] || '').trim();
+      if (S.detect[k]) setHint(k, 'ok', (typed ? '已找到：' : '自动检测到：') + S.detect[k]);
+      else setHint(k, 'bad', typed ? '该路径不存在或不是程序文件' : '未检测到，请安装或手动指定路径');
+    }
+  }
+  function scheduleDetect() {
+    clearTimeout(detectTimer);
+    detectTimer = setTimeout(() => host.send('detect', { claude: S.cfg.ClaudePath || '', codex: S.cfg.CodexPath || '' }), 500);
+  }
+  function showAgentPath() {
+    const p = S.agentPaths[S.sel.idx], a = S.agents[S.sel.idx];
+    if (!a.command) setHint('agent', 'bad', '请填写命令');
+    else if (p) setHint('agent', 'ok', '找到程序：' + p);
+    else setHint('agent', 'bad', '找不到这个程序：请确认已安装，或用“浏览…”选择');
+  }
+  function showKeyState() {
+    const a = S.apis[S.sel.idx], env = envName(a.name);
+    const envEl = panel.querySelector('[data-env]');
+    if (envEl) envEl.textContent = env || '（名称含非英文字母，无对应环境变量）';
+    if (a.apiKey) setHint('key', '', '');
+    else if (env && S.envKeys.has(env)) setHint('key', 'ok', '未填写，将使用环境变量 ' + env);
+    else if (isLocal(a.baseUrl)) setHint('key', '', '本机服务，一般不需要 Key');
+    else setHint('key', 'bad', '未填写 API Key' + (env ? '（也可以设置环境变量 ' + env + '）' : ''));
+  }
+  function fillModels(list) {
+    const dl = panel.querySelector('#model-list');
+    if (!dl) return;
+    dl.replaceChildren(...list.map(m => { const o = document.createElement('option'); o.value = m; return o; }));
+  }
+
+  // ---------- 快捷键：按下组合键 → AHK 写法（^ Ctrl，! Alt，+ Shift，# Win）----------
+  const KEYNAMES = { ' ': 'Space', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right' };
   function hkToText(hk) {
     if (!hk) return '';
     const m = hk.match(/^([\^!+#]*)(.+)$/);
@@ -293,7 +502,7 @@
     if ((e.key === 'Backspace' || e.key === 'Delete') && !e.ctrlKey && !e.altKey) { keyHotkey = ''; showHotkey(); return; }
     if (e.key === 'Escape') { $('hk-view').blur(); return; }
     if (!e.ctrlKey && !e.altKey && !e.metaKey) { $('hk-view').value = '需要 Ctrl / Alt / Win 组合'; setTimeout(showHotkey, 1200); return; }
-    let k = e.code.startsWith('Key') ? e.code.slice(3).toLowerCase() : e.code.startsWith('Digit') ? e.code.slice(5)
+    const k = e.code.startsWith('Key') ? e.code.slice(3).toLowerCase() : e.code.startsWith('Digit') ? e.code.slice(5)
       : /^F\d+$/.test(e.key) ? e.key : KEYNAMES[e.key] || (e.key.length === 1 ? e.key : '');
     if (!k) return;
     keyHotkey = (e.ctrlKey ? '^' : '') + (e.altKey ? '!' : '') + (e.shiftKey ? '+' : '') + (e.metaKey ? '#' : '') + k;
@@ -302,67 +511,61 @@
   $('hk-view').addEventListener('focus', () => $('hk-view').placeholder = '请按组合键…');
   $('hk-view').addEventListener('blur', () => $('hk-view').placeholder = '未启用');
 
-  // ---- 事件 ----
-  document.querySelectorAll('.engine').forEach(b => b.onclick = () => setEngine(b.dataset.engine));
-  document.querySelectorAll('#MenuStyle button').forEach(b => b.onclick = () => setSeg(b.dataset.v));
+  // ---------- 其它 ----------
   function setSeg(v) { document.querySelectorAll('#MenuStyle button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); }
-  document.querySelectorAll('[data-browse]').forEach(b => b.onclick = () =>
-    host.send('browse', { engine: b.dataset.browse, current: $(b.dataset.browse === 'claude' ? 'ClaudePath' : 'CodexPath').value }));
-  for (const id of ['ClaudePath', 'CodexPath']) $(id).addEventListener('input', () => {
-    clearTimeout(detectTimer);
-    detectTimer = setTimeout(() => host.send('detect', { claude: $('ClaudePath').value, codex: $('CodexPath').value }), 500);
-  });
-  $('DeepSeekApiKey').addEventListener('input', showKeyState);
-  $('eye').onclick = () => { const k = $('DeepSeekApiKey'); const show = k.type === 'password'; k.type = show ? 'text' : 'password'; $('eye').textContent = show ? '隐藏' : '显示'; };
-  $('ds-model-pick').onchange = syncModel;
-  $('ds-site').onclick = () => host.send('openUrl');
-  $('test').onclick = () => {
-    $('test').disabled = true;
-    setHint('hint-deepseek', '', '正在连接…');
-    host.send('test', { key: $('DeepSeekApiKey').value, model: $('DeepSeekModel').value, baseUrl: $('DeepSeekBaseUrl').value });
-  };
-  document.querySelectorAll('details').forEach(d => d.addEventListener('toggle', reportSize));
+  document.querySelectorAll('#MenuStyle button').forEach(b => b.onclick = () => setSeg(b.dataset.v));
   $('open-config').onclick = () => host.send('openConfig');
   $('open-modules').onclick = () => host.send('openModules');
   $('cancel').onclick = () => host.send('close');
   $('save').onclick = save;
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.ctrlKey) save(); });
+  document.addEventListener('toggle', reportSize, true);
 
   function save() {
-    const v = { Provider: engine, KeyHotkey: keyHotkey, MenuStyle: document.querySelector('#MenuStyle .on')?.dataset.v || 'wheel' };
-    for (const id of ['ClaudePath', 'ExtraArgs', 'CodexPath', 'CodexModel', 'DeepSeekApiKey', 'DeepSeekModel', 'DeepSeekBaseUrl', 'LongPressMs', 'TimeoutSec'])
-      v[id] = $(id).value;
-    for (const id of ['Warm', 'EnableLongPress', 'EnableCtrlRButton']) v[id] = $(id).checked ? 1 : 0;
+    const v = { ...S.cfg, Provider: S.provider, KeyHotkey: keyHotkey, MenuStyle: document.querySelector('#MenuStyle .on')?.dataset.v || 'wheel' };
+    for (const id of ['LongPressMs', 'TimeoutSec']) v[id] = $(id).value;
+    for (const id of ['EnableLongPress', 'EnableCtrlRButton']) v[id] = $(id).checked ? 1 : 0;
     $('msg').textContent = '';
     $('save').disabled = true;
-    host.send('save', { values: v, startup: $('startup').checked ? 1 : 0 });
+    host.send('save', { values: v, agents: S.agents, apis: S.apis, startup: $('startup').checked ? 1 : 0 });
   }
 
   host.on(m => {
     if (m.type === 'init') {
-      const c = m.cfg;
-      for (const id of ['ClaudePath', 'ExtraArgs', 'CodexPath', 'CodexModel', 'DeepSeekApiKey', 'DeepSeekModel', 'DeepSeekBaseUrl', 'LongPressMs', 'TimeoutSec'])
-        $(id).value = c[id] ?? '';
-      for (const id of ['Warm', 'EnableLongPress', 'EnableCtrlRButton']) $(id).checked = !!+c[id];
+      S.cfg = m.cfg; S.agents = m.agents; S.apis = m.apis; S.agentPaths = m.agentPaths;
+      S.envKeys = new Set(m.envKeys); S.detect = m.detect; S.provider = m.cfg.Provider || 'claude';
+      // 打开时选中当前引擎
+      const [k, n] = S.provider.includes(':') ? S.provider.split(/:(.*)/) : [S.provider, ''];
+      const list = k === 'api' ? S.apis : S.agents;
+      S.sel = k === 'claude' || k === 'codex' ? { kind: k, idx: 0 } : { kind: k, idx: Math.max(0, list.findIndex(x => x.name === n)) };
+      if ((k === 'api' || k === 'agent') && !list.length) S.sel = { kind: 'claude', idx: 0 };
+      for (const id of ['LongPressMs', 'TimeoutSec']) $(id).value = m.cfg[id] ?? '';
+      for (const id of ['EnableLongPress', 'EnableCtrlRButton']) $(id).checked = !!+m.cfg[id];
       $('startup').checked = !!m.startup;
-      envKey = !!m.envKey;
-      keyHotkey = c.KeyHotkey || ''; showHotkey();
-      setSeg(c.MenuStyle === 'list' ? 'list' : 'wheel');
-      $('ds-model-pick').value = MODELS[c.DeepSeekModel] ? c.DeepSeekModel : 'custom';
-      syncModel();
+      keyHotkey = m.cfg.KeyHotkey || ''; showHotkey();
+      setSeg(m.cfg.MenuStyle === 'list' ? 'list' : 'wheel');
       $('open-config').title = m.configPath;
-      showDetect(m.detect);
-      showKeyState();
-      setEngine(c.Provider || 'claude');
+      renderCards(); renderPanel();
     } else if (m.type === 'detect') {
-      showDetect(m.detect);
+      S.detect = m.detect; refreshCards(); if (S.sel.kind === 'claude' || S.sel.kind === 'codex') showDetect();
+    } else if (m.type === 'agentPath') {
+      S.agentPaths[m.idx] = m.path; refreshCards(); if (S.sel.kind === 'agent' && S.sel.idx === m.idx) showAgentPath();
     } else if (m.type === 'browsed') {
-      $(m.engine === 'claude' ? 'ClaudePath' : 'CodexPath').value = m.path;
-      host.send('detect', { claude: $('ClaudePath').value, codex: $('CodexPath').value });
+      if (m.target === 'claude' || m.target === 'codex') {
+        S.cfg[m.target === 'claude' ? 'ClaudePath' : 'CodexPath'] = m.path; renderPanel(); scheduleDetect();
+      } else if (m.target.startsWith('agent:')) {
+        const i = +m.target.slice(6), a = S.agents[i];
+        if (a) { a.command = (/\s/.test(m.path) ? '"' + m.path + '"' : m.path); renderPanel(); refreshCards(); host.send('detectAgent', { idx: i, command: a.command }); }
+      }
     } else if (m.type === 'tested') {
-      $('test').disabled = false;
-      setHint('hint-deepseek', m.ok ? 'ok' : 'err', m.text);
-      reportSize();
+      if (m.key !== testSeq) return;
+      panel.querySelectorAll('[data-act^=test]').forEach(b => b.disabled = false);
+      setHint('test', m.ok ? 'ok' : 'err', m.text);
+    } else if (m.type === 'models') {
+      if (m.key !== testSeq) return;
+      panel.querySelector('[data-act=models]').disabled = false;
+      if (m.ok) { fillModels(m.models); setHint('models', 'ok', '获取到 ' + m.models.length + ' 个模型，点模型输入框可选择'); }
+      else setHint('models', 'err', m.error);
     } else if (m.type === 'saveError') {
       $('save').disabled = false;
       $('msg').textContent = m.text;

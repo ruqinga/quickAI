@@ -12,7 +12,6 @@ OnError((e, *) => (Log("ERROR " e.Message " line " e.Line), ExitApp(1)))
 global work := EnvGet("LOCALAPPDATA") "\quickAI\work"
 DirCreate(work)
 ClaudeSession.workDir := work
-ClaudeJob.tmpDir := A_Temp
 global codex := DetectCodex(EnvGet("QUICKAI_CODEX"))   ; 留空 = 自动检测
 if (codex = "") {
     Log("SKIP codex not found (set QUICKAI_CODEX or add codex to PATH)")

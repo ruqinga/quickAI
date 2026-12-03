@@ -7,12 +7,13 @@ CoordMode "Mouse", "Screen"
 #Include ..\lib\Config.ahk
 #Include ..\lib\ClaudeRunner.ahk
 #Include ..\lib\WebWindows.ahk
+#Include ..\lib\ScreenSnip.ahk
 #Include ..\lib\SlideMenu.ahk
 #Include ..\lib\RadialMenu.ahk
 
 dataDir := EnvGet("LOCALAPPDATA") "\quickAI"
 DirCreate(dataDir "\tmp"), DirCreate(dataDir "\work")
-ClaudeJob.tmpDir := dataDir "\tmp", ClaudeJob.workDir := dataDir "\work"
+ClaudeSession.workDir := dataDir "\work"
 WebWindow.uiDir := A_ScriptDir "\..\ui", WebWindow.dataDir := dataDir "\webview"
 WebWindow.Warmup()
 cfg := AppConfig(A_ScriptDir "\..\actions.ini")

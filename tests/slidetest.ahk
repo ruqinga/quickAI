@@ -2,6 +2,10 @@
 #Requires AutoHotkey v2.0
 #SingleInstance Force
 CoordMode "Mouse", "Screen"
+#Include ..\lib\Json.ahk
+#Include ..\lib\ClaudeRunner.ahk
+#Include ..\lib\WebWindows.ahk
+#Include ..\lib\ScreenSnip.ahk
 #Include ..\lib\SlideMenu.ahk
 out := A_ScriptDir "\slidetest_result.txt"
 try FileDelete(out)

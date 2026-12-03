@@ -100,7 +100,7 @@
 
   host.on(m => {
     if (m.type === 'init') {
-      window.engineLabel = ({ codex: 'Codex', deepseek: 'DeepSeek' })[m.provider] || 'Claude';
+      window.engineLabel = m.engine || 'Claude';
       document.title = m.title;
       $('title').textContent = (m.title || 'Chat with AI') + ' · ' + window.engineLabel;
       busyText = m.busyText || busyText;

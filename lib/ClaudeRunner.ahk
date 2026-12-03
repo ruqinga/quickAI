@@ -1,140 +1,4 @@
-﻿; 异步调用 claude -p：输入写进临时文件后通过 stdin 传入，输出为 JSON，用定时器轮询，不阻塞界面
-class ClaudeJob {
-    static tmpDir := A_Temp
-    static workDir := A_Temp
-    static seq := 0
-
-    ; onDone(res)：res.ok, res.text, res.sessionId, res.error
-    __New(claudePath, stdinText, args, timeoutSec, onDone) {
-        this.onDone := onDone
-        this.done := false
-        this.pid := 0
-        this.hProc := 0
-        this.timeoutSec := timeoutSec
-        ClaudeJob.seq++
-        base := ClaudeJob.tmpDir "\job_" A_TickCount "_" ClaudeJob.seq
-        this.inFile := base ".in.txt"
-        this.outFile := base ".out.txt"
-        this.errFile := base ".err.txt"
-
-        if (claudePath = "" || !FileExist(claudePath)) {
-            this._FinishLater({ ok: false, text: "", sessionId: ""
-                , error: "找不到 claude 程序。`n请确认已安装 Claude Code（在终端运行 claude --version 检查），"
-                . "或在 actions.ini 的 [General] 里把 ClaudePath 填成 claude.exe 的完整路径，然后在托盘菜单里“重新加载配置”。" })
-            return
-        }
-        try {
-            FileAppend(stdinText, this.inFile, "UTF-8-RAW")
-            cmd := A_ComSpec ' /d /s /c ""' claudePath '" -p --output-format json ' args
-                . ' < "' this.inFile '" > "' this.outFile '" 2> "' this.errFile '""'
-            Run(cmd, ClaudeJob.workDir, "Hide", &pid)
-            this.pid := pid
-            ; PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE
-            this.hProc := DllCall("OpenProcess", "UInt", 0x101000, "Int", 0, "UInt", pid, "Ptr")
-        } catch as e {
-            this._FinishLater({ ok: false, text: "", sessionId: "", error: "无法启动 claude：" e.Message })
-            return
-        }
-        this.start := A_TickCount
-        this.timer := ObjBindMethod(this, "_Poll")
-        SetTimer(this.timer, 150)
-    }
-
-    ; 用户关闭窗口时调用：结束进程，不再回调
-    Cancel() {
-        if this.done
-            return
-        this.done := true
-        this._StopTimer()
-        this._Kill()
-        this._Cleanup()
-    }
-
-    _Poll() {
-        if this.done
-            return
-        finished := false, code := ""
-        if this.hProc {
-            if (DllCall("WaitForSingleObject", "Ptr", this.hProc, "UInt", 0, "UInt") = 0) {
-                finished := true
-                c := 0
-                DllCall("GetExitCodeProcess", "Ptr", this.hProc, "UInt*", &c)
-                code := c
-            }
-        } else if !ProcessExist(this.pid) {
-            finished := true
-        }
-        if finished {
-            this._StopTimer()
-            this._Complete(code)
-        } else if (A_TickCount - this.start > this.timeoutSec * 1000) {
-            this._StopTimer()
-            this._Kill()
-            this._Finish({ ok: false, text: "", sessionId: ""
-                , error: "调用超时：超过 " this.timeoutSec " 秒仍未返回结果，已终止。`n"
-                . "可能是网络慢或内容太长，可在 actions.ini 里调大 TimeoutSec。" })
-        }
-    }
-
-    _Complete(code) {
-        out := ReadTextSmart(this.outFile)
-        err := ReadTextSmart(this.errFile)
-        res := { ok: false, text: "", sessionId: "", error: "" }
-        obj := ""
-        try obj := Json.Parse(Trim(out, " `t`r`n"))
-        if (obj is Map && obj.Has("type")) {
-            res.sessionId := obj.Get("session_id", "")
-            txt := obj.Get("result", "")
-            if (obj.Get("is_error", false) || obj.Get("subtype", "success") != "success") {
-                detail := Trim(txt "`n" err, " `t`r`n")
-                if (detail = "")
-                    detail := "subtype=" obj.Get("subtype", "") "  api_error_status=" obj.Get("api_error_status", "")
-                res.error := FriendlyError(detail, code)
-            } else {
-                res.ok := true
-                res.text := txt
-            }
-        } else {
-            res.error := FriendlyError(Trim(err "`n" out, " `t`r`n"), code)
-        }
-        this._Finish(res)
-    }
-
-    _Finish(res) {
-        this.done := true
-        this._Cleanup()
-        cb := this.onDone
-        this.onDone := ""
-        if cb
-            try cb(res)
-    }
-
-    _FinishLater(res) {
-        this.done := true
-        cb := this.onDone
-        this.onDone := ""
-        SetTimer(() => cb(res), -10)
-    }
-
-    _StopTimer() {
-        if this.HasOwnProp("timer") && this.timer
-            SetTimer(this.timer, 0)
-    }
-
-    _Kill() {
-        if this.pid
-            try RunWait(A_ComSpec ' /c taskkill /T /F /PID ' this.pid ' >nul 2>&1', , "Hide")
-    }
-
-    _Cleanup() {
-        if this.hProc {
-            DllCall("CloseHandle", "Ptr", this.hProc)
-            this.hProc := 0
-        }
-        for f in [this.inFile, this.outFile, this.errFile]
-            try FileDelete(f)
-    }
-}
+; Claude CLI 的路径检测与报错提示
 
 ; 读取文本：优先按 UTF-8，不是合法 UTF-8 时按系统代码页（cmd 自身的报错是 GBK）
 ReadTextSmart(path) {
@@ -189,30 +53,38 @@ ResolveCliPath(setting) {
     return p
 }
 
-; 通用 CLI 检测：setting 非空时只认它；否则 where <name>（.exe 优先），再试 candidates
+; 通用 CLI 检测：setting 非空时只认它；否则在 PATH 里找（.exe 优先），再试 candidates。
+; 直接查文件，不运行 where 之类的命令
 DetectCli(name, setting, candidates) {
     if (setting != "") {
         p := ResolveCliPath(setting)
         return (FileExist(p) && !InStr(FileExist(p), "D")) ? p : ""
     }
-    tmp := ClaudeJob.tmpDir "\where_" name ".txt"
-    try RunWait(A_ComSpec ' /d /c where ' name ' > "' tmp '" 2>nul', , "Hide")
-    found := []
-    if FileExist(tmp) {
-        for line in StrSplit(FileRead(tmp), "`n", "`r") {
-            line := Trim(line)
-            if (line != "" && FileExist(line) && line ~= "i)\.(exe|cmd|bat)$")
-                found.Push(line)
-        }
-        try FileDelete(tmp)
-    }
-    for f in found
-        if (f ~= "i)\.exe$")
-            return f
-    if found.Length
-        return found[1]
+    found := FindOnPath(name)
+    if (found != "")
+        return found
     for f in candidates
         if FileExist(f)
             return f
+    return ""
+}
+
+; 在 PATH 中查找命令：name 不带扩展名时按 .exe → .cmd → .bat → .com 的顺序；返回完整路径或空
+FindOnPath(name) {
+    if (name ~= "[\\/:]")   ; 已经是路径
+        return (FileExist(name) && !InStr(FileExist(name), "D")) ? name : ""
+    exts := (name ~= "i)\.(exe|cmd|bat|com)$") ? [""] : [".exe", ".cmd", ".bat", ".com"]
+    for ext in exts {
+        for dir in StrSplit(EnvGet("PATH"), ";") {
+            dir := Trim(dir, ' "')
+            if (dir = "")
+                continue
+            while RegExMatch(dir, "%(\w+)%", &m)
+                dir := StrReplace(dir, m[0], EnvGet(m[1]))
+            p := RTrim(dir, "\") "\" name ext
+            if (FileExist(p) && !InStr(FileExist(p), "D"))
+                return p
+        }
+    }
     return ""
 }

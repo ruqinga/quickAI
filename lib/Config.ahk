@@ -27,14 +27,28 @@ class AppConfig {
 
         g := data.Has("General") ? data["General"] : Map()
         get := (k, d) => (g.Has(k) && g[k] != "") ? g[k] : d
-        this.provider := StrLower(get("Provider", "claude"))
-        if !(this.provider ~= "^(claude|codex|deepseek)$")
-            throw Error("Provider 只能是 claude、codex 或 deepseek")
+        this.provider := get("Provider", "claude")
+        if (StrLower(this.provider) = "deepseek")   ; 旧写法
+            this.provider := "api:DeepSeek"
+        if (this.provider = "claude" || this.provider = "codex")
+            this.provider := StrLower(this.provider)
         this.codexPathSetting := get("CodexPath", "")
         this.codexModel := get("CodexModel", "")
-        this.deepSeekKeySetting := get("DeepSeekApiKey", "")
-        this.deepSeekModel := get("DeepSeekModel", "deepseek-chat")
-        this.deepSeekBaseUrl := get("DeepSeekBaseUrl", "https://api.deepseek.com")
+
+        ; 本地 agent：[Agent.名称] Command=…；API：[Api.名称] BaseUrl= ApiKey= Model= Vision=
+        this.agents := [], this.apis := []
+        for name in order {
+            sec := data[name]
+            sg := (k, d := "") => (sec.Has(k) && sec[k] != "") ? sec[k] : d
+            if RegExMatch(name, "i)^Agent\.(.+)$", &m)
+                this.agents.Push({id: "agent:" m[1], kind: "agent", name: m[1], command: sg("Command")})
+            else if RegExMatch(name, "i)^Api\.(.+)$", &m)
+                this.apis.Push({id: "api:" m[1], kind: "api", name: m[1], baseUrl: sg("BaseUrl"), apiKey: sg("ApiKey")
+                    , model: sg("Model"), vision: Integer(sg("Vision", 0))})
+        }
+        if !this.apis.Length   ; 还没有任何 API：沿用旧的 DeepSeek 设置，或给一个空的 DeepSeek
+            this.apis.Push({id: "api:DeepSeek", kind: "api", name: "DeepSeek", baseUrl: get("DeepSeekBaseUrl", "https://api.deepseek.com")
+                , apiKey: get("DeepSeekApiKey", ""), model: get("DeepSeekModel", "deepseek-chat"), vision: 0})
         this.claudePathSetting := get("ClaudePath", "")
         this.longPressMs := Integer(get("LongPressMs", 300))
         this.enableLongPress := Integer(get("EnableLongPress", 1))
@@ -66,6 +80,19 @@ class AppConfig {
             if RegExMatch(name, "i)^Action")
                 this.actions.Push(AppConfig.MakeAction(data[name], name, ""))
         }
+    }
+
+    ; 按 id 找引擎配置（api:… / agent:…）；claude / codex 返回 {kind}；找不到返回 ""
+    Engine(id) {
+        if (id = "claude" || id = "codex")
+            return {id: id, kind: id, name: id = "codex" ? "Codex" : "Claude"}
+        for e in this.agents
+            if (e.id = id)
+                return e
+        for e in this.apis
+            if (e.id = id)
+                return e
+        return ""
     }
 
     static LoadModule(dir) {
@@ -129,4 +156,26 @@ FillTemplate(tpl, vars) {
         pos := m.Pos + m.Len
     }
     return out . SubStr(tpl, pos)
+}
+
+; 引擎 id → 显示名：claude → Claude，codex → Codex，api:DeepSeek → DeepSeek，agent:Gemini → Gemini
+EngineLabel(id) => id = "codex" ? "Codex" : id = "claude" ? "Claude" : RegExReplace(id, "^(api|agent):")
+
+; 重写配置文件里所有 [Api.*] / [Agent.*] 节（以及旧的 DeepSeek* 键），其余内容和注释原样保留
+RewriteEngineSections(txt, agents, apis) {
+    out := "", skip := false
+    for line in StrSplit(txt, "`n", "`r") {
+        l := Trim(line)
+        if RegExMatch(l, "^\[(.+)\]$", &m)
+            skip := !!RegExMatch(m[1], "i)^(Api|Agent)\.")
+        if skip || (l ~= "i)^DeepSeek(ApiKey|Model|BaseUrl)\s*=")
+            continue
+        out .= line "`r`n"
+    }
+    out := RTrim(out, "`r`n") "`r`n"
+    for a in agents
+        out .= "`r`n[Agent." a.name "]`r`nCommand=" a.command "`r`n"
+    for a in apis
+        out .= "`r`n[Api." a.name "]`r`nBaseUrl=" a.baseUrl "`r`nApiKey=" a.apiKey "`r`nModel=" a.model "`r`nVision=" (a.vision ? 1 : 0) "`r`n"
+    return out
 }

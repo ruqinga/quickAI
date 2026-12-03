@@ -1,0 +1,39 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>quickAI net</title></head>
+<body>
+<script>
+// 隐藏页面：替宿主发起网络请求（流式读取），把收到的文字分段回传。宿主不需要启动任何外部程序。
+const ctrls = {};
+const post = m => window.chrome.webview.postMessage(m);
+window.chrome.webview.addEventListener('message', async e => {
+  const m = e.data;
+  if (m.type === 'abort') { ctrls[m.id]?.abort(); delete ctrls[m.id]; return; }
+  if (m.type !== 'fetch') return;
+  const ac = new AbortController();
+  ctrls[m.id] = ac;
+  const timer = setTimeout(() => ac.abort('timeout'), (m.timeoutSec || 120) * 1000);
+  let status = 0;
+  try {
+    const method = m.method || 'POST';
+    const r = await fetch(m.url, { method, headers: m.headers || {}, body: /^(GET|HEAD)$/i.test(method) ? undefined : m.body, signal: ac.signal, cache: 'no-store' });
+    status = r.status;
+    post({ type: 'status', id: m.id, status });
+    const reader = r.body.getReader(), dec = new TextDecoder();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const text = dec.decode(value, { stream: true });
+      if (text) post({ type: 'chunk', id: m.id, text });
+    }
+    post({ type: 'done', id: m.id, status });
+  } catch (err) {
+    const timedOut = ac.signal.aborted && ac.signal.reason === 'timeout';
+    post({ type: 'done', id: m.id, status, error: timedOut ? 'timeout' : String(err && err.message || err) });
+  } finally {
+    clearTimeout(timer);
+    delete ctrls[m.id];
+  }
+});
+post({ type: 'ready' });
+</script>
+</body></html>

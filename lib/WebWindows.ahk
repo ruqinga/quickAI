@@ -264,7 +264,7 @@ class WebResultWindow extends WebWindow {
         this.app := app, this.action := action, this.text := text
         this.sess := ""
         super.__New("result.html", WebWindow.WIDTH, WebWindow.START_H, mx, my, action.title)
-        this.Post(Map("type", "init", "title", action.title, "provider", app.cfg.provider, "busyText", action.busyText
+        this.Post(Map("type", "init", "title", action.title, "provider", app.cfg.provider, "engine", EngineLabel(app.cfg.provider), "busyText", action.busyText
             , "source", SubStr(Trim(text, " `t`r`n"), 1, 4000), "sourceLabel", action.sourceLabel
             , "resultLabel", action.resultLabel, "copyLabel", action.copyLabel))
         this.Run()
@@ -320,7 +320,7 @@ class WebChatWindow extends WebWindow {
         ; 打开窗口时就取好进程：你打字的这段时间它正好完成启动
         this.sess := app.NewSession(action)
         super.__New("chat.html", WebWindow.WIDTH, WebWindow.START_H, mx, my, action.title)
-        this.Post(Map("type", "init", "title", action.title, "provider", app.cfg.provider, "busyText", action.busyText
+        this.Post(Map("type", "init", "title", action.title, "provider", app.cfg.provider, "engine", EngineLabel(app.cfg.provider), "busyText", action.busyText
             , "context", this.contextPending ? SubStr(Trim(selText, " `t`r`n"), 1, 20000) : ""))
     }
 
@@ -423,7 +423,7 @@ class WebTranslateWindow extends WebWindow {
         this.sess := app.NewSession(action)
         super.__New("translate.html", WebWindow.WIDTH, WebWindow.START_H, mx, my, action.title)
         sel := Trim(selText, " `t`r`n")
-        this.Post(Map("type", "init", "title", action.title, "provider", app.cfg.provider, "busyText", action.busyText
+        this.Post(Map("type", "init", "title", action.title, "provider", app.cfg.provider, "engine", EngineLabel(app.cfg.provider), "busyText", action.busyText
             , "context", SubStr(sel, 1, 20000)))
         if (sel != "")
             this._Enqueue(this._TextContent(sel))

@@ -1,6 +1,6 @@
-﻿# quickAI
+# quickAI
 
-在任何软件里选中文字 → **按住鼠标右键约 0.3 秒，以光标为圆心弹出轮盘 → 不松手，朝某个功能的方向一甩 → 松开即执行**（在中心圈松开 = 取消）→ 调用 AI 并显示结果。引擎三选一：本机 **Claude Code CLI**、本机 **Codex CLI**，或 **DeepSeek API**（只需 API Key，不用装 CLI）。
+在任何软件里选中文字 → **按住鼠标右键约 0.3 秒，以光标为圆心弹出轮盘 → 不松手，朝某个功能的方向一甩 → 松开即执行**（在中心圈松开 = 取消）→ 调用 AI 并显示结果。引擎分两类：**本地 agent**（本机已登录的 Claude Code、Codex，或任意命令行 agent，如 Gemini CLI、Qwen Code、Ollama）和 **API**（任意 OpenAI 兼容接口：DeepSeek、通义千问、Kimi、智谱、OpenAI、OpenRouter、本机 Ollama…，填 Key 即用）。
 交互参考 Quicker 的轮盘：按方向选择，不用精确移到图标上。中心圈显示“N 字已选中”或“未选中文字”；没有选区时，需要选区的功能会变灰。
 也可以按住 Ctrl 点右键弹出轮盘，再单击某个方向。`actions.ini` 里设 `MenuStyle=list` 可换回列表菜单。
 普通短按右键不受影响，照常弹出系统右键菜单。
@@ -9,7 +9,7 @@
 
 ## 安装
 
-依赖：Windows 10/11、AutoHotkey v2.0+、Microsoft Edge WebView2 Runtime（Win11 自带）；引擎三选一：Claude Code CLI（已登录）、Codex CLI（已登录）或 DeepSeek API Key。
+依赖：Windows 10/11、AutoHotkey v2.0+、Microsoft Edge WebView2 Runtime（Win11 自带）；至少一个引擎：已登录的 Claude Code / Codex / 其它命令行 agent，或一个 OpenAI 兼容接口的 API Key。
 
 ### 给 AI agent 的安装步骤（可直接照做）
 
@@ -27,10 +27,11 @@ git clone https://github.com/ruqinga/quickAI.git "<目标文件夹>"
 Copy-Item "<目标文件夹>\actions.example.ini" "<目标文件夹>\actions.ini"
 ```
 
-4. 选择引擎，编辑 `<目标文件夹>\actions.ini` 的 `[General]` 节：
-   - **DeepSeek**：`Provider=deepseek`，`DeepSeekApiKey=sk-...`（向用户索要；或让用户自己设置环境变量 `DEEPSEEK_API_KEY`，此时这一行留空）
+4. 选择引擎，编辑 `<目标文件夹>\actions.ini`（`[General]` 节的 `Provider=` 决定当前引擎）：
+   - **API（以 DeepSeek 为例）**：`Provider=api:DeepSeek`，在文件末尾的 `[Api.DeepSeek]` 节填 `ApiKey=sk-...`（向用户索要；或让用户自己设置环境变量 `DEEPSEEK_API_KEY`，此时 `ApiKey=` 留空）。其它服务照样加一节 `[Api.名称]`，写 `BaseUrl=`、`ApiKey=`、`Model=`、`Vision=`
    - **Claude**：`Provider=claude`，确认 `claude --version` 能运行且已登录（用户需自己在终端运行 `claude` 后输入 `/login`）
    - **Codex**：`Provider=codex`，确认 `codex --version` 能运行且已登录（`codex login`）
+   - **其它命令行 agent**：加一节 `[Agent.名称]`，写 `Command=命令`（例如 `Command=gemini`），然后 `Provider=agent:名称`
 
 ```powershell
 # 5. 启动（AutoHotkey 默认装在用户目录；装在 Program Files 时改成对应路径）
@@ -43,6 +44,8 @@ Start-Process $ahk "`"<目标文件夹>\quickAI.ahk`""
 7. 可选：托盘图标右键 → 勾选“开机自启”。
 
 不要把 `actions.ini` 提交到 git：里面可能有 API Key（已在 `.gitignore` 中）。
+
+**杀毒软件提示**：360 等软件可能把 AutoHotkey 脚本误报为木马（因为要拦截右键、读写剪贴板、模拟按键）。quickAI 不在后台运行 PowerShell、taskkill、where、curl 这类命令：网络请求在内置的 WebView2 页面里完成，截图识别直接调用 Windows OCR 接口，查找程序直接查 PATH，结束子进程用 Windows 作业对象。只有 npm 安装的 `.cmd` 形式的 CLI（如 `codex.cmd`）必须经由 cmd.exe 启动。仍被拦截时，在杀毒软件的恢复区恢复文件，并把 quickAI 文件夹加入信任区。
 
 ### 手动安装
 
@@ -64,7 +67,7 @@ Start-Process $ahk "`"<目标文件夹>\quickAI.ahk`""
 | 环境变量 `QUICKAI_CONFIG` | 设了就改用这个文件作为配置（例如放在 OneDrive 之外） |
 | `%LOCALAPPDATA%\quickAI\` | 临时文件、WebView 缓存、`error.log` / `exit.log` |
 
-CLI 路径（`ClaudePath` / `CodexPath`）留空时自动检测，顺序是：PATH（`where`）→ `%USERPROFILE%\.local\bin` → npm 全局目录 → winget → scoop。手动填写时可以写 `%USERPROFILE%` 这样的环境变量，也可以写相对本文件夹的路径。
+CLI 路径（`ClaudePath` / `CodexPath`）留空时自动检测，顺序是：PATH → `%USERPROFILE%\.local\bin` → npm 全局目录 → winget → scoop。手动填写时可以写 `%USERPROFILE%` 这样的环境变量，也可以写相对本文件夹的路径。
 
 ## 使用
 
@@ -129,8 +132,7 @@ BusyText=润色中…
 
 | 键 | 作用 |
 |---|---|
-| `Provider` | 引擎：`claude`、`codex` 或 `deepseek` |
-| `DeepSeekApiKey` / `DeepSeekModel` / `DeepSeekBaseUrl` | DeepSeek 的 Key（留空读环境变量 `DEEPSEEK_API_KEY`）、模型、接口地址 |
+| `Provider` | 当前引擎：`claude`、`codex`、`agent:名称` 或 `api:名称` |
 | `ClaudePath` / `CodexPath` | CLI 路径，留空则自动检测（见“配置在哪里”） |
 | `CodexModel` | Codex 模型，留空用 CLI 默认 |
 | `LongPressMs` | 长按多久弹出菜单（毫秒） |
@@ -142,18 +144,26 @@ BusyText=润色中…
 | `ExcludeExe` | 在这些程序里不拦截右键 |
 | `ExtraArgs` | 传给 claude 的公共参数 |
 
+引擎的节（可以有多个，设置窗口会自动维护）：
+
+| 节 | 键 |
+|---|---|
+| `[Agent.名称]` | `Command=` 命令；提示词从标准输入传入，命令里的 `{file}` 换成提示词文件路径 |
+| `[Api.名称]` | `BaseUrl=` 接口地址；`ApiKey=` 密钥（留空读环境变量 `名称_API_KEY`）；`Model=` 模型；`Vision=1/0` 模型能否看图 |
+
 ## 已知限制
 
 - **右键拖拽**：长按时如果移动鼠标超过 8 像素，会按原样还原成右键拖拽（例如浏览器的鼠标手势）。但在按下后、移动之前的这段时间，程序收到右键的时机会稍微滞后
 - **复制不到文字的情况**：PDF 阅读器的某些模式、图片里的文字、远程桌面/虚拟机、游戏、以管理员身份运行的程序（这种情况需要用管理员身份运行本脚本）、禁止复制的网页
 - **以管理员身份运行的窗口**：脚本没有管理员权限时，在这些窗口里长按右键不会生效
-- 每次调用都要启动一次 claude，通常需要 4～10 秒；长文本需要 20 秒左右
+- 关闭预热时，每次调用都要启动一次 claude，通常需要 4～10 秒；长文本需要 20 秒左右
+- 命令行 agent 每轮启动一次命令，没有会话：多轮对话时 quickAI 把之前的问答一起发过去
 
 ## 卸载
 
 1. 托盘图标右键 → 取消勾选“开机自启”，然后点“退出”
    （也可以直接删除 `shell:startup` 文件夹里的 `quickAI.lnk`：按 Win+R，输入 `shell:startup` 回车）
-2. 删除本文件夹，以及 `%LOCALAPPDATA%\quickAI`（临时文件、对话工作目录、WebView2 缓存、error.log）
+2. 删除本文件夹，以及 `%LOCALAPPDATA%\quickAI`（临时文件、对话工作目录、WebView2 缓存 `webview` / `webview-net`、error.log）
 3. 如果不再需要 AutoHotkey：`winget uninstall AutoHotkey.AutoHotkey`
 
 ## 文件说明
@@ -168,54 +178,60 @@ lib\SlideMenu.ahk        列表菜单（MenuStyle=list 时使用）
 lib\WebWindows.ahk       WebView2 窗口：无边框圆角、与页面通信
 lib\ClaudeStream.ahk     常驻 claude 进程（管道 + stream-json）：流式输出、预热待命池
 lib\CodexSession.ahk     Codex app-server 适配
-lib\DeepSeekSession.ahk  DeepSeek / OpenAI 兼容接口（curl 流式请求）
+lib\TurnSession.ahk      OpenAI 兼容 API（ApiSession）与通用命令行 agent（CliAgentSession）
+lib\NetClient.ahk        网络请求：隐藏的 WebView2 页面（ui\net.html）用 fetch 流式读取，不启动外部程序
+lib\WinOcr.ahk           Windows 自带文字识别（进程内直接调用 WinRT 接口，离线）
 lib\SettingsWindow.ahk   设置窗口（页面在 ui\settings.html）
-lib\ClaudeRunner.ahk     一次性调用 claude（备用原生窗口使用）：通过 stdin 传 UTF-8 文本、超时、错误提示
+lib\ClaudeRunner.ahk     CLI 路径检测（直接查 PATH）与 Claude 报错提示
 lib\Windows.ahk          WebView2 不可用时的备用原生窗口
 lib\Config.ahk, Json.ahk 配置读取、JSON 解析
 lib\WebView2\, Promise.ahk, ComVar.ahk   第三方：thqby/ahk2_lib（MIT）；WebView2Loader.dll 来自微软 NuGet 包
 tests\                   自测脚本与样例文本
 ```
 
-## 切换本地 Claude / Codex
+## 引擎：本地 agent 与 API
 
-托盘右键选择“使用 Claude”“使用 Codex”或“使用 DeepSeek”，选择自动保存，新打开的窗口生效。已有窗口继续使用原引擎。
+托盘右键 →“引擎”子菜单可以直接切换；双击托盘图标（或右键 →“设置…”）可以添加、修改、删除引擎。切换只影响新打开的窗口，已有窗口继续使用原引擎。
 
-Codex 使用本机已登录的 CLI（先在终端运行 codex login），通过 app-server 实时接收文字增量，支持多轮聊天、连续翻译和截图翻译。无需另填 API Key。本地 CLI 仍会连接所配置的模型服务。
+### 本地 agent
 
-actions.ini 的 General 节新增：
-- Provider=claude 或 Provider=codex
-- CodexPath=：留空自动检测，或填写 codex.exe / codex.cmd 完整路径
-- CodexModel=：留空沿用本机 Codex 默认模型
+- **Claude**：本机已登录的 Claude Code CLI。默认 `--tools "" --safe-mode --model sonnet`：没有任何工具，不能读写文件、不能执行命令。可开“预热加速”
+- **Codex**：本机已登录的 Codex CLI（先在终端运行 `codex login`），通过 app-server 实时接收文字，只读沙箱，不开放工具审批。模型由 `CodexModel` 设置
+- **任意命令行 agent**：设置 →“＋ 添加本地 agent”，填一条命令（例如 `gemini`、`qwen`、`ollama run qwen2.5`）。每轮启动一次命令：提示词从标准输入传入（命令里写 `{file}` 则换成提示词文件路径），回答从标准输出读取，边输出边显示。没有会话，多轮对话时把之前的问答一起发过去。点“测试”可以先试一下
 
-ExtraArgs 和模块 Args 仅用于 Claude；Codex 模型由 CodexModel 设置。Claude 预热仅在选择 Claude 时运行。Codex 会话随窗口保持连接，使用只读沙箱，不开放 quickAI 无法处理的工具审批。原生备用窗口显示完整回复；WebView2 窗口实时显示。
+Claude 与 Codex 可以直接看截图；其它命令行 agent 收到的是截图里识别出的文字（见下文“截图与文字识别”）。
 
+### API（OpenAI 兼容）
 
-## DeepSeek API
+设置 →“＋ 添加 API”，从预设里选（DeepSeek、通义千问、Kimi、智谱 GLM、硅基流动、OpenAI、OpenRouter、本机 Ollama）或“自定义…”，然后：
 
-不想装 CLI，或想用更便宜的模型时，可以改用 DeepSeek：
-
-1. 在 https://platform.deepseek.com/api_keys 创建 API Key
-2. 托盘图标右键 →“设置…”→ 选 **DeepSeek** → 填入 API Key → 点“测试连接” → 保存
-   （也可以不填，改为设置用户环境变量 `DEEPSEEK_API_KEY`）
-3. 模型：`deepseek-chat`（快速，默认）或 `deepseek-reasoner`（先思考再回答，思考过程不显示）
+1. 填 API Key（预设会给出申请地址）；也可以不填，改为设置环境变量 `<名称>_API_KEY`，例如 `DEEPSEEK_API_KEY`
+2. 模型：可直接填写，或点“获取列表”从接口读取可用模型
+3. “模型能看图”：模型支持图片输入时打开（例如 gpt-4o、qwen-vl-plus），截图会直接发给模型；关闭时截图先在本机识别成文字
+4. 点“测试连接”，然后“设为当前引擎”并保存
 
 说明：
-- 请求通过 Windows 自带的 `curl.exe` 发出，边生成边显示；聊天 / 翻译窗口里的多轮对话保存在窗口内，关闭即丢弃
-- API Key 只写在本机 `actions.ini`，请求时通过临时文件传给 curl，不出现在命令行里
-- “高级：接口地址”可以改成任何 OpenAI 兼容接口（请求 `<地址>/chat/completions`），例如自建代理
-- DeepSeek 接口不支持图片，截图翻译 / 截图提问请用 Claude 或 Codex
+- 请求 `<接口地址>/chat/completions`（流式），边生成边显示；聊天 / 翻译窗口里的多轮对话保存在窗口内，关闭即丢弃
+- 网络请求由一个隐藏的 WebView2 页面发出（单独的浏览器数据目录 `%LOCALAPPDATA%\quickAI\webview-net`），不启动 curl 等外部程序
+- API Key 只写在本机 `actions.ini`
+- 推理模型（如 `deepseek-reasoner`）只显示最终回答，不显示思考过程
 
 ## 设置窗口
 
-双击托盘图标，或右键 →“设置…”打开。可以设置：
+双击托盘图标，或右键 →“设置…”打开：
 
-- **AI 引擎**：Claude / Codex / DeepSeek，每张卡片右上角的圆点表示是否可用（绿 = 已找到 CLI 或已有 Key）
-- 各引擎的程序路径（留空自动检测，可“浏览…”选择）、模型、Claude 预热加速与命令行参数、DeepSeek API Key 与接口地址
+- **AI 引擎**：上面一行是本地 agent，下面一行是 API。卡片右上角圆点：绿 = 可用，橙 = 缺少程序或 Key；蓝框和“当前”标记 = 当前引擎。点卡片在下方查看和修改，点“设为当前引擎”切换
 - **触发方式**：长按右键开关与时长、Ctrl+右键、键盘快捷键（点输入框后直接按组合键录入）、轮盘 / 列表
 - **通用**：单次调用超时、开机自启、打开功能模块文件夹
 
-保存后对新打开的窗口生效，已打开的对话保持原引擎。WebView2 不可用时，“设置…”改为用记事本打开 `actions.ini`。
+保存时会检查当前引擎是否可用（找得到程序、有 Key），不可用会提示原因。WebView2 不可用时，“设置…”改为用记事本打开 `actions.ini`。
+
+## 截图与文字识别
+
+翻译窗口和聊天窗口都可以框选截图（“✂ 截图”或 Ctrl+Shift+S，Esc 取消；超过 3.6 MB 会被拒绝）。
+
+- 能看图的引擎（Claude、Codex、打开了“模型能看图”的 API）直接收到图片
+- 其它引擎先用 **Windows 自带的文字识别**（Windows.Media.Ocr，离线、约 0.3 秒）把截图转成文字再发送。识别语言是系统已安装的 OCR 语言（中文系统一般含中文和英文；缺少时在 设置 → 时间和语言 → 语言 里给对应语言装“光学字符识别”）。图表、照片等没有文字的截图需要能看图的引擎
 
 ## 聊天截图
 

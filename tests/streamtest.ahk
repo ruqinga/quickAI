@@ -14,7 +14,6 @@ W(s) => FileAppend(s "`n", OUTF, "UTF-8")
 dataDir := EnvGet("LOCALAPPDATA") "\quickAI"
 DirCreate(dataDir "\work"), DirCreate(dataDir "\tmp")
 ClaudeSession.workDir := dataDir "\work"
-ClaudeJob.tmpDir := dataDir "\tmp"
 cfg := AppConfig(A_ScriptDir "\..\actions.ini")
 global claude := DetectClaude(cfg.claudePathSetting), args := Trim(cfg.extraArgs)
 global tr := cfg.actions[1]

@@ -1,4 +1,4 @@
-﻿; quickAI —— 长按右键（或 Ctrl+右键）对选中文字调用本地 Claude Code
+﻿; quickAI —— 长按右键（或 Ctrl+右键）对选中文字调用 AI：本地 agent（Claude / Codex / 任意命令行）或 OpenAI 兼容 API
 #Requires AutoHotkey v2.0
 #SingleInstance Force
 Persistent
@@ -10,7 +10,9 @@ CoordMode "Mouse", "Screen"
 #Include lib\Windows.ahk
 #Include lib\WebWindows.ahk
 #Include lib\CodexSession.ahk
-#Include lib\DeepSeekSession.ahk
+#Include lib\WinOcr.ahk
+#Include lib\NetClient.ahk
+#Include lib\TurnSession.ahk
 #Include lib\SettingsWindow.ahk
 #Include lib\ScreenSnip.ahk
 #Include lib\SlideMenu.ahk
@@ -19,7 +21,6 @@ CoordMode "Mouse", "Screen"
 global APP_NAME := "quickAI"
 global WARM_ITEM := "预热加速（常驻后台，更快）"
 global DATA_DIR := EnvGet("LOCALAPPDATA") "\quickAI"
-global ENGINES := ["claude", "codex", "deepseek"]
 EnablePerMonitorDpi()   ; 必须在创建任何窗口之前
 ; 独立的任务栏分组（不和其它 AutoHotkey 脚本合在一起，任务栏显示 quickAI 图标）
 DllCall("shell32\SetCurrentProcessExplicitAppUserModelID", "WStr", "quickAI.App")
@@ -33,8 +34,6 @@ LogError(e, mode) {
         . "  line " (e.HasProp("Line") ? e.Line : "") "`n", DATA_DIR "\error.log", "UTF-8")
     return 0
 }
-
-EngineLabel(engine) => engine = "codex" ? "Codex" : engine = "deepseek" ? "DeepSeek" : "Claude"
 
 ; 配置文件：优先用环境变量 QUICKAI_CONFIG 指定的文件，其次脚本旁的 actions.ini。
 ; actions.ini 不存在时（例如刚从仓库下载），从 actions.example.ini 复制一份。
@@ -54,10 +53,10 @@ class QuickAIApp {
         DirCreate(DATA_DIR "\tmp")
         DirCreate(DATA_DIR "\work")
         try FileDelete(DATA_DIR "\tmp\*")   ; 清理上次残留的临时文件
-        ClaudeJob.tmpDir := DATA_DIR "\tmp"
-        ClaudeJob.workDir := DATA_DIR "\work"
         ScreenSnip.tmpDir := DATA_DIR "\tmp"
-        DeepSeekSession.tmpDir := DATA_DIR "\tmp"
+        TurnSession.tmpDir := DATA_DIR "\tmp"
+        NetClient.dataDir := DATA_DIR "\webview-net"
+        NetClient.uiDir := A_ScriptDir "\ui"
         ClaudeSession.workDir := DATA_DIR "\work"
         OnExit((*) => ClaudePool.Shutdown())   ; 退出时结束待命 / 对话中的 claude 进程
         OnExit((reason, code) => (FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") "  exit: " reason " code=" code "`n"
@@ -98,7 +97,6 @@ class QuickAIApp {
         this.cfg := cfg
         this.claudePath := DetectClaude(cfg.claudePathSetting)
         this.codexPath := DetectCodex(cfg.codexPathSetting)
-        this.deepSeekKey := DeepSeekKey(cfg.deepSeekKeySetting)
         this.UpdateProviderMenu()
         this.ApplyHotkeys()
         this.ApplyWarm()
@@ -109,15 +107,29 @@ class QuickAIApp {
         A_IconTip := APP_NAME " · " EngineLabel(cfg.provider) "`n" (this.paused ? "已暂停" : "长按右键 " cfg.longPressMs "ms 打开菜单")
         if (notify || problem != "")
             TrayTip(msg, APP_NAME)
+        if (SubStr(cfg.provider, 1, 4) = "api:" && this.useWeb)
+            SetTimer(() => NetClient.Start(), -3000)   ; 提前准备好网络组件，第一次请求更快
     }
 
     ; 当前引擎缺什么（空 = 可用）
-    EngineProblem(engine) {
-        switch engine {
-            case "codex": return this.codexPath = "" ? "未找到 Codex CLI" : ""
-            case "deepseek": return this.deepSeekKey = "" ? "未设置 DeepSeek API Key" : ""
-            default: return this.claudePath = "" ? "未找到 Claude CLI" : ""
-        }
+    EngineProblem(engine, cfg := "") {
+        cfg := cfg ? cfg : this.cfg
+        if (engine = "claude")
+            return DetectClaude(cfg.claudePathSetting) = "" ? "未找到 Claude CLI" : ""
+        if (engine = "codex")
+            return DetectCodex(cfg.codexPathSetting) = "" ? "未找到 Codex CLI" : ""
+        e := cfg.Engine(engine)
+        if !e
+            return "找不到引擎「" EngineLabel(engine) "」的配置"
+        if (e.kind = "agent")
+            return CliAgentSession.Resolve(e.command, &prog, &rest) = "" ? "找不到「" e.name "」的命令 " prog : ""
+        if (e.baseUrl = "" || e.model = "")
+            return "「" e.name "」缺少接口地址或模型名"
+        if (ApiKeyFor(e) = "" && !IsLocalUrl(e.baseUrl))
+            return "未设置「" e.name "」的 API Key"
+        if !this.useWeb
+            return "API 需要 Microsoft Edge WebView2 Runtime"
+        return ""
     }
 
     ApplyHotkeys() {
@@ -339,39 +351,55 @@ class QuickAIApp {
     NewSession(action, sessionId := "") {
         if (this.cfg.provider = "codex")
             return CodexSession(this.codexPath, this.cfg.codexModel, sessionId)
-        if (this.cfg.provider = "deepseek")
-            return DeepSeekSession(this.deepSeekKey, this.cfg.deepSeekModel, this.cfg.deepSeekBaseUrl)
+        if (this.cfg.provider != "claude") {
+            e := this.cfg.Engine(this.cfg.provider)
+            if (e && e.kind = "api")
+                return ApiSession(e)
+            if (e && e.kind = "agent")
+                return CliAgentSession(e)
+            return TurnSession("找不到引擎「" EngineLabel(this.cfg.provider) "」的配置。请在托盘 →“设置…”里重新选择。")
+        }
         args := this.ArgsFor(action)
         if (sessionId != "")
             return ClaudeSession(this.claudePath, args " --resume " sessionId)
         return ClaudePool.Take(args)
     }
 
-    CreateJob(action, text, callback, sessionId := "") {
-        if (this.cfg.provider != "claude")
-            return SessionJob(this.NewSession(action, sessionId), text, this.cfg.timeoutSec, callback)
-        args := this.ArgsFor(action)
-        if (sessionId != "")
-            args .= " --resume " sessionId
-        return ClaudeJob(this.claudePath, text, args, this.cfg.timeoutSec, callback)
+    ; 备用原生窗口使用：一次问答
+    CreateJob(action, text, callback, sessionId := "") =>
+        SessionJob(this.NewSession(action, sessionId), text, this.cfg.timeoutSec, callback)
+
+    AllEngines() {
+        list := ["claude", "codex"]
+        for e in this.cfg.agents
+            list.Push(e.id)
+        for e in this.cfg.apis
+            list.Push(e.id)
+        return list
     }
 
+    ; 托盘“引擎”子菜单：本地 agent 一组、API 一组，当前引擎打勾
     UpdateProviderMenu() {
-        for engine in ENGINES {
-            label := "使用 " EngineLabel(engine)
-            if (this.cfg.provider = engine)
-                A_TrayMenu.Check(label)
-            else
-                A_TrayMenu.Uncheck(label)
+        m := this.engineMenu
+        m.Delete()
+        prevApi := false
+        for id in this.AllEngines() {
+            isApi := SubStr(id, 1, 4) = "api:"
+            if (isApi && !prevApi)
+                m.Add()
+            prevApi := isApi
+            label := EngineLabel(id) (isApi ? "（API）" : "（本地）")
+            m.Add(label, ObjBindMethod(this, "OnProviderMenu", id))
+            if (this.cfg.provider = id)
+                m.Check(label)
         }
+        m.Add()
+        m.Add("添加或修改引擎…", (*) => this.ShowSettings())
     }
 
     OnProviderMenu(engine, *) => this.SetProvider(engine)
 
     SetProvider(engine) {
-        this.claudePath := DetectClaude(this.cfg.claudePathSetting)
-        this.codexPath := DetectCodex(this.cfg.codexPathSetting)
-        this.deepSeekKey := DeepSeekKey(this.cfg.deepSeekKeySetting)
         problem := this.EngineProblem(engine)
         if (problem != "") {
             TrayTip(problem "，请先在设置里填写。", APP_NAME)
@@ -388,8 +416,11 @@ class QuickAIApp {
     }
 
     ; 把 [General] 里的若干键写回配置文件（保留注释与其它内容；没有的键加在 [General] 下面）
-    WriteConfig(values) {
+    ; agents / apis 给出时，同时重写所有 [Agent.*] / [Api.*] 节
+    WriteConfig(values, agents := "", apis := "") {
         txt := FileRead(this.configPath, "UTF-8")
+        if (agents is Array)
+            txt := RewriteEngineSections(txt, agents, apis)
         for key, value in values {
             value := String(value)
             if InStr(value, "`n") || InStr(value, "`r")
@@ -435,8 +466,8 @@ class QuickAIApp {
         t.Delete()
         t.Add("设置…", (*) => this.ShowSettings())
         t.Add()
-        for engine in ENGINES
-            t.Add("使用 " EngineLabel(engine), ObjBindMethod(this, "OnProviderMenu", engine))
+        this.engineMenu := Menu()
+        t.Add("引擎", this.engineMenu)
         t.Add()
         t.Add("重新加载配置", (*) => this.LoadConfig(true))
         t.Add("打开配置文件", (*) => Run('notepad.exe "' this.configPath '"'))

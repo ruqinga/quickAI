@@ -13,7 +13,7 @@ CoordMode "Mouse", "Screen"
 EnablePerMonitorDpi()
 dataDir := EnvGet("LOCALAPPDATA") "\quickAI"
 DirCreate(dataDir "\tmp"), DirCreate(dataDir "\work")
-ClaudeJob.tmpDir := dataDir "\tmp", ClaudeJob.workDir := dataDir "\work"
+ClaudeSession.workDir := dataDir "\work"
 ScreenSnip.tmpDir := dataDir "\tmp"
 WebWindow.uiDir := A_ScriptDir "\..\ui", WebWindow.dataDir := dataDir "\webview"
 WebWindow.iconPath := A_ScriptDir "\..\assets\quickAI.ico"
