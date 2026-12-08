@@ -4,6 +4,7 @@
 #Warn VarUnset, StdOut
 Persistent
 #Include ..\lib\Json.ahk
+#Include testlib.ahk
 #Include ..\lib\Config.ahk
 #Include ..\lib\ClaudeRunner.ahk
 #Include ..\lib\WebWindows.ahk
@@ -12,10 +13,8 @@ Persistent
 #Include ..\lib\TurnSession.ahk
 #Include ..\lib\ScreenSnip.ahk
 
-global out := A_ScriptDir "\realswitchtest_result.txt"
-try FileDelete(out)
-W(s) => FileAppend(s "`n", out, "UTF-8")
-OnError((e, m) => (W("ERR " e.Message " line " e.Line), ExitApp(1), 1))
+TestStart(A_ScriptDir "\realswitchtest_result.txt", "用真实的 Claude / Codex 换模型（消耗少量额度）")
+OnError(TestCrash)
 SetTimer(() => (W("TIMEOUT"), ExitApp(1)), -240000)
 OnExit((*) => WarmPool.Shutdown())
 
@@ -42,8 +41,9 @@ class StubApp {
 }
 cfg := AppConfig(A_ScriptDir "\..\actions.example.ini")
 cfg.provider := "claude"
-action := {title: "test", busyText: "…", prompt: "", args: "", type: "chat"}
+action := {title: "quickAI 测试", busyText: "…", prompt: "", args: "", type: "chat"}
 
+global lastReply := ""
 Ask(win, text) {
     n := win.memory.turns.Length
     win.wv.ExecuteScriptAsync("input.value='" text "';send()").await()
@@ -53,22 +53,28 @@ Ask(win, text) {
             break
         Sleep(200)
     }
+    global lastReply
     reply := win.memory.turns.Length > n ? win.memory.turns[-1].reply
         : "FAILED " win.wv.ExecuteScriptAsync("document.querySelector('.error')?.textContent || 'no reply'").await()
-    W(win.EngineName() " → " SubStr(StrReplace(reply, "`n", " "), 1, 200))
+    lastReply := reply
+    W("   " win.EngineName() " 返回：" SubStr(StrReplace(reply, "`n", " "), 1, 200))
 }
 Main() {
     c := WebChatWindow(StubApp(cfg), action, "", 200, 100)
     while !(c.ready && c.wv)
         Sleep(50)
     Sleep(500)
-    Ask(c, "Remember the code word PELICAN. Reply with OK only.")
+    Section("真实模型之间切换", "换模型后仍记得第一问里的暗号 PELICAN", c)
+    Ask(c, "【quickAI测试】请记住暗号 PELICAN，只回复 OK。")
+    Check("Claude 默认模型记暗号", "回复 OK", InStr(lastReply, "OK"))
     c.SwitchEngine("claude|haiku")
-    Ask(c, "What was the code word? Reply with the word only.")
+    Ask(c, "【quickAI测试】暗号是什么？只回复暗号。")
+    Check("换到 Claude Haiku", "回复 PELICAN", InStr(lastReply, "PELICAN"))
     codex := WebAiWindow.CodexModels()
     c.SwitchEngine("codex|" codex[codex.Length][1])
-    Ask(c, "Say the code word again, one word only.")
+    Ask(c, "【quickAI测试】再说一遍暗号，只回复暗号。")
+    Check("换到 Codex", "回复 PELICAN", InStr(lastReply, "PELICAN"))
     c.Close()
-    ExitApp()
+    TestEnd()
 }
 SetTimer(Main, -200)
