@@ -3,8 +3,8 @@
   document.head.insertAdjacentHTML('beforeend', `<style>
     .use-library { display: flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; }
     .use-library[hidden] { display: none; }
-    .refs { margin: -8px 0 14px; text-align: right; font-size: 11px; color: var(--sub); }
-    .refs button { border: 0; background: none; color: var(--accent); padding: 0 0 0 8px; font-size: 11px; }
+    .refs { margin: -8px 0 14px; text-align: right; font-size: var(--fs-xs); color: var(--sub); }
+    .refs button { border: 0; background: none; color: var(--accent); padding: 0 0 0 8px; font-size: var(--fs-xs); }
   </style>`);
   const label = document.createElement('label');
   label.className = 'use-library';

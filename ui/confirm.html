@@ -5,21 +5,20 @@
 <title>资料库确认</title>
 <link rel="stylesheet" href="base.css">
 <style>
-  #log { flex: 1; min-height: 0; padding: 14px 20px 6px; }
-  .mine { margin: 0 0 14px auto; max-width: 80%; width: fit-content; background: #e8f2ff; border-radius: 12px; padding: 8px 12px; font-size: 13px; white-space: pre-wrap; word-break: break-word; max-height: 120px; overflow-y: auto; }
-  .ai { margin: 0 0 14px; font-size: 13.5px; line-height: 1.6; }
-  .who { font-size: 12px; color: var(--accent); font-weight: 600; margin-bottom: 3px; }
+  #log { flex: 1; min-height: 0; padding: 22px 26px 10px; }
+  #log .user { max-height: 120px; overflow-y: auto; }
+  .ai { margin: 0 0 20px; font-size: var(--fs-read); line-height: 1.8; }
   .say { white-space: pre-wrap; word-break: break-word; }
-  .proposal { margin-top: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; background: #fff; white-space: pre-wrap; word-break: break-word; }
-  .quote { display: block; width: 100%; text-align: left; margin-top: 8px; border: 0; border-left: 3px solid var(--accent); background: var(--soft); border-radius: 0 8px 8px 0; padding: 6px 10px; font-size: 12px; color: var(--sub); cursor: pointer; }
-  .quote .detail { display: none; margin-top: 6px; color: var(--ink); white-space: pre-wrap; word-break: break-word; cursor: auto; }
+  .proposal { margin-top: 8px; border: 1px solid var(--line); border-radius: var(--r-lg); padding: 8px 14px; background: var(--card);
+    white-space: pre-wrap; word-break: break-word; }
+  .quote { display: block; width: 100%; text-align: left; margin-top: 8px; border: 0; border-left: 3px solid var(--accent); background: var(--soft);
+    border-radius: 0 var(--r) var(--r) 0; padding: 6px 12px; font-size: var(--fs-xs); color: var(--sub); cursor: pointer; }
+  .quote .detail { display: none; margin-top: 6px; font-size: var(--fs); color: var(--ink); white-space: pre-wrap; word-break: break-word; cursor: auto; }
   .quote.open .detail { display: block; }
-  .quote .when { color: var(--sub); margin-top: 6px; }
-  .suggest { text-align: right; margin: 0 0 8px; }
+  .quote .when { font-size: var(--fs-xs); color: var(--sub); margin-top: 6px; }
+  .suggest { flex: none; text-align: right; margin: 0 18px 8px; }
   .suggest[hidden] { display: none; }
-  .composer { flex: none; display: flex; gap: 8px; align-items: flex-end; padding: 8px 20px 6px; }
-  textarea { flex: 1; resize: none; height: 40px; line-height: 20px; overflow: hidden auto; border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; font-size: 13.5px; background: #fff; color: var(--ink); }
-  .hint { flex: none; font-size: 11px; color: var(--sub); padding: 0 20px 10px; }
+  .hint { font-size: var(--fs-xs); color: var(--sub); }
 </style>
 </head>
 <body>
@@ -29,12 +28,15 @@
     <span class="brand"><img src="logo.svg" alt="">quickAI</span>
   </div>
   <main id="log" class="scroll selectable"></main>
-  <div class="suggest composer" id="suggest"><span style="flex:1"></span><button class="btn primary" id="yes">是的</button></div>
+  <div class="suggest" id="suggest"><button class="btn primary" id="yes">是的</button></div>
   <div class="composer">
     <textarea id="input" placeholder="有别的想法直接说，比如“时间是八点”“不是同一件事”" aria-label="回复"></textarea>
-    <button class="btn" id="send">发送</button>
+    <div class="composer-bottom">
+      <span class="hint">直接关掉 = 原记录不改，新内容另存一条</span>
+      <span class="spacer"></span>
+      <button class="btn primary" id="send">发送 ↑</button>
+    </div>
   </div>
-  <div class="hint">直接关掉 = 原记录不改，新内容另存一条</div>
 <script src="common.js"></script>
 <script>
   wireTopBar();
@@ -81,7 +83,7 @@
   function send(text) {
     const t = text.trim();
     if (!t || busy || finished) return;
-    el('mine', t);
+    el('user', t);
     input.value = '';
     setBusy(true);
     waiting = ai('…');
@@ -98,7 +100,7 @@
   host.on(m => {
     if (m.type === 'init') {
       $('title').textContent = m.title;
-      el('mine', m.incoming);
+      el('user', m.incoming);
       const box = ai(m.question, m.proposal);
       quote(m.quote, m.title, box);
       log.scrollTop = 0;

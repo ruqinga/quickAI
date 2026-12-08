@@ -390,6 +390,7 @@ Chat with AI 的标题会显示当前引擎。点“✂ 截图”或按 Ctrl+Shi
 | `ui/` | 页面；功能自己的页面脚本单独成文件（如 `library-chat.js`） |
 | `modules/` | 轮盘上的项目 |
 
+- 页面样式：字号、圆角、颜色、输入框只用 `ui/base.css` 里定义的；改完运行 `tests\gallery.ahk` 截全部页面对照
 - 新功能放 `features/<名字>/`，自己读 `actions.ini` 里的设置（`cfg.general`）
 - 要接进聊天窗口用 `lib/ChatPlugins.ahk`，要在设置窗口加一页用 `lib/SettingsPages.ahk`；不要把功能代码写进窗口类
 - `lib/` 里的代码不引用 `features/`

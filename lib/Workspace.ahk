@@ -130,7 +130,7 @@ class WorkspaceWindow extends WebChatWindow {
             case "openSettings":
                 (this.app.HasOwnProp("root") ? this.app.root : this.app).ShowSettings()
             case "openPlugins":
-                Run('explorer.exe "' A_ScriptDir '\modules"')
+                (this.app.HasOwnProp("root") ? this.app.root : this.app).ShowSettings("plugins")
             default:
                 super.OnMessage(m)
         }

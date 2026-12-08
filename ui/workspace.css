@@ -5,48 +5,48 @@
 body.workspace .shell { flex-direction: row; }
 body.workspace #ribbon { display: flex; flex: none; width: 56px; flex-direction: column; align-items: center; gap: 6px;
   padding: 10px 0; background: var(--soft); border-right: 1px solid var(--line); }
-#ribbon button { border: 0; background: none; color: var(--sub); font-size: 11px; width: 44px; padding: 7px 0; border-radius: 8px; }
+#ribbon button { border: 0; background: none; color: var(--sub); font-size: var(--fs-xs); width: 44px; padding: 7px 0; border-radius: var(--r); }
 #ribbon button:hover, #ribbon button.on { background: #fff; color: var(--accent); }
 #ribbon .end { margin-top: auto; }
 
-body.workspace #side { display: flex; flex: none; width: 232px; flex-direction: column; gap: 8px; padding: 10px; border-right: 1px solid var(--line); font-size: 12.5px; }
-#search { font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; background: #fff; }
+body.workspace #side { display: flex; flex: none; width: 232px; flex-direction: column; gap: 8px; padding: 10px; border-right: 1px solid var(--line); font-size: var(--fs); }
+#search { font: inherit; border: 1px solid var(--line); border-radius: var(--r); padding: 5px 10px; background: #fff; }
 #history { flex: 1; min-height: 0; }
 #side .group { display: flex; width: 100%; justify-content: space-between; border: 0; background: none; color: var(--sub);
-  font-size: 11px; font-weight: 600; padding: 10px 6px 4px; }
+  font-size: var(--fs-xs); font-weight: 600; padding: 10px 6px 4px; }
 #side em { font-style: normal; font-weight: 400; }
-#side .item { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 7px; cursor: pointer; }
+#side .item { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: var(--r-sm); cursor: pointer; }
 #side .item:hover { background: var(--soft); }
-#side .item.on { background: #e9f2ff; color: #17324f; }
+#side .item.on { background: var(--accent-soft); color: var(--ink); }
 #side .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#side .when { color: var(--sub); font-size: 10.5px; }
+#side .when { color: var(--sub); font-size: var(--fs-xs); }
 #side .more { border: 0; background: none; color: var(--sub); padding: 0 2px; visibility: hidden; }
 #side .item:hover .more, #side .item:focus-within .more { visibility: visible; }
-.hint { color: var(--sub); font-size: 11px; padding: 6px; line-height: 1.7; }
+.hint { color: var(--sub); font-size: var(--fs-xs); padding: 6px; line-height: 1.7; }
 #side .foot { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; border-top: 1px solid var(--line); padding-top: 6px; }
-#side .foot button { border: 0; background: none; color: var(--sub); font-size: 11.5px; padding: 3px 6px; }
+#side .foot button { border: 0; background: none; color: var(--sub); font-size: var(--fs-xs); padding: 3px 6px; }
 #side .foot button:hover { color: var(--accent); }
 
 body.workspace #panel { display: block; flex: none; width: 36px; border-left: 1px solid var(--line); text-align: center; overflow: hidden; }
-#handle { border: 0; background: none; color: var(--sub); font-size: 11.5px; writing-mode: vertical-rl; padding: 12px 8px; letter-spacing: 2px; }
+#handle { border: 0; background: none; color: var(--sub); font-size: var(--fs-xs); writing-mode: vertical-rl; padding: 12px 8px; letter-spacing: 2px; }
 body.workspace #panel.open { width: 300px; text-align: left; padding: 8px 12px; overflow-y: auto; }
 #panel.open #handle { writing-mode: horizontal-tb; letter-spacing: 0; padding: 4px 0; }
 #panel:not(.open) #materials { display: none; }
-.material { border: 1px solid var(--line); border-radius: 9px; background: #fff; padding: 8px 10px; margin-top: 8px; font-size: 12px; word-break: break-word; }
+.material { border: 1px solid var(--line); border-radius: var(--r); background: #fff; padding: 8px 10px; margin-top: 8px; font-size: var(--fs-xs); word-break: break-word; }
 .material small { color: var(--sub); }
 
-#menu { position: fixed; z-index: 100; background: #fff; border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 8px 24px #0002;
+#menu { position: fixed; z-index: 100; background: #fff; border: 1px solid var(--line); border-radius: var(--r); box-shadow: 0 8px 24px #0002;
   padding: 4px; display: flex; flex-direction: column; min-width: 150px; max-height: 70vh; overflow-y: auto; }
-#menu button { border: 0; background: none; text-align: left; padding: 5px 10px; border-radius: 6px; font-size: 12px; }
+#menu button { border: 0; background: none; text-align: left; padding: 5px 10px; border-radius: var(--r-sm); font-size: var(--fs-xs); }
 #menu button:hover { background: var(--soft); }
-#menu .caption { color: var(--sub); font-size: 10.5px; padding: 6px 10px 2px; border-top: 1px solid var(--line); margin-top: 4px; }
+#menu .caption { color: var(--sub); font-size: var(--fs-xs); padding: 6px 10px 2px; border-top: 1px solid var(--line); margin-top: 4px; }
 
 #rules { position: fixed; inset: 0; z-index: 90; background: #0005; display: flex; align-items: center; justify-content: center; }
-#rules .card { width: min(680px, 92vw); max-height: 88vh; overflow-y: auto; background: var(--panel); border-radius: 12px; padding: 16px 18px;
-  display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; }
-#rules textarea { width: 100%; height: 260px; flex: none; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; resize: vertical; font-size: 12.5px; }
-#rules input { flex: 1; font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; }
+#rules .card { width: min(680px, 92vw); max-height: 88vh; overflow-y: auto; background: var(--panel); border-radius: var(--r-lg); padding: 16px 18px;
+  display: flex; flex-direction: column; gap: 8px; font-size: var(--fs); }
+#rules textarea { width: 100%; height: 260px; flex: none; border: 1px solid var(--line); border-radius: var(--r); padding: 8px 10px; resize: vertical; font-size: var(--fs); }
+#rules input { flex: 1; font: inherit; border: 1px solid var(--line); border-radius: var(--r); padding: 5px 10px; }
 #rules .line { display: flex; gap: 8px; align-items: center; }
 #rules .line .gap { flex: 1; }
-#diff { font-size: 11.5px; max-height: 120px; overflow-y: auto; flex: none; }
-#diff .add { color: #1b7a45; } #diff .del { color: var(--danger); }
+#diff { font-size: var(--fs-xs); max-height: 120px; overflow-y: auto; flex: none; }
+#diff .add { color: var(--ok-ink); } #diff .del { color: var(--danger); }

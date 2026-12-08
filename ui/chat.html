@@ -7,50 +7,39 @@
 <link rel="stylesheet" href="workspace.css">
 <style>
   #log { flex: 1; min-height: 0; padding: 22px 26px 10px; }
-  .context { background: var(--soft); padding: 0 14px; border-block: 11px solid var(--soft); border-radius: 10px; font-size: 12px; color: var(--sub);
+  .context { background: var(--soft); padding: 0 14px; border-block: 11px solid var(--soft); border-radius: var(--r); font-size: var(--fs-xs); color: var(--sub);
     margin-bottom: 22px; white-space: pre-wrap; word-break: break-word; cursor: pointer;
     display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .context.open { display: block; cursor: text; }
   .context b { color: var(--ink); font-weight: 600; }
-  .switched { color: var(--sub); font-size: 11.5px; text-align: center; margin: 0 0 18px; }
-  .empty { color: var(--sub); font-size: 12.5px; text-align: center; margin: 40px 0; }
-  .user { margin: 0 0 20px auto; background: #e9f2ff; color: #17324f; border-radius: 14px 14px 4px 14px;
-    padding: 9px 14px; width: max-content; max-width: 86%; font-size: 13.5px; white-space: pre-wrap; word-break: break-word; }
-  .who { font-size: 11.5px; color: var(--accent); font-weight: 650; margin-bottom: 6px; }
-  .reply { font-size: 14px; line-height: 1.85; margin-bottom: 8px; word-break: break-word; }
-  .tools { display: flex; gap: 12px; margin-bottom: 22px; font-size: 11px; }
+  .switched { color: var(--sub); font-size: var(--fs-xs); text-align: center; margin: 0 0 18px; }
+  .empty { color: var(--sub); font-size: var(--fs); text-align: center; margin: 40px 0; }
+  .reply { font-size: var(--fs-read); line-height: 1.85; margin-bottom: 8px; word-break: break-word; }
+  .tools { display: flex; gap: 12px; margin-bottom: 22px; font-size: var(--fs-xs); }
   .answer .error { margin-bottom: 8px; }
   .answer[hidden] { display: none; }
   .regen-error { margin-bottom: 22px; }
   .tools button { border: 0; background: none; color: var(--sub); padding: 0; }
   .tools button:hover { color: var(--accent); }
-  .thinking { color: var(--sub); font-size: 12.5px; display: flex; align-items: center; gap: 10px; margin-bottom: 22px; }
-  .composer { flex: none; margin: 0 18px 16px; padding: 10px 12px 8px; border: 1px solid var(--line); border-radius: 12px; background: #fff;
-    transition: border-color .15s, box-shadow .15s; }
-  .composer:focus-within { border-color: #007aff88; box-shadow: 0 0 0 3px #007aff1a; }
-  textarea { width: 100%; border: 0; resize: none; height: 46px; max-height: 160px; background: transparent; color: var(--ink);
-    outline: none !important; font-size: 13.5px; line-height: 1.6; }
-  .composer-bottom { display: flex; gap: 8px; align-items: center; color: var(--sub); font-size: 10.5px; }
-  .composer-bottom .spacer { flex: 1; }
-  .attachment img, .user img { display:block; max-width:100%; max-height:180px; border-radius:8px; margin-bottom:8px; }
+  .thinking { color: var(--sub); font-size: var(--fs); display: flex; align-items: center; gap: 10px; margin-bottom: 22px; }
+  .attachment img, .user img { display:block; max-width:100%; max-height:180px; border-radius: var(--r); margin-bottom:8px; }
   .attachment { margin-bottom:8px; }
-  .composer .btn { padding: 4px 13px; }
   .file-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
   .file-chips[hidden] { display: none; }
-  .chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 3px 6px 3px 9px; border-radius: 7px;
-    background: var(--soft); font-size: 11.5px; color: var(--ink); }
+  .chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 3px 6px 3px 9px; border-radius: var(--r-sm);
+    background: var(--soft); font-size: var(--fs-xs); color: var(--ink); }
   .chip .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px; }
-  .chip .s { color: var(--sub); font-size: 10.5px; }
-  .chip.err { background: #fff1f0; color: #b42318; }
-  .chip.err .s { color: #b42318; white-space: normal; }
-  .chip button { border: 0; background: none; color: var(--sub); padding: 0 3px; font-size: 13px; line-height: 1; }
-  .chip button:hover { color: #b42318; }
+  .chip .s { color: var(--sub); font-size: var(--fs-xs); }
+  .chip.err { background: var(--danger-soft); color: var(--danger); }
+  .chip.err .s { color: var(--danger); white-space: normal; }
+  .chip button { border: 0; background: none; color: var(--sub); padding: 0 3px; font-size: var(--fs); line-height: 1; }
+  .chip button:hover { color: var(--danger); }
   .user .file-chips { margin-bottom: 6px; }
   .user .chip { background: #ffffffaa; }
-  #drop { position: fixed; inset: 8px; z-index: 50; border: 2px dashed #007aff88; border-radius: 14px; background: #f5f9ffee;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: #0a5bd3; font-size: 15px; font-weight: 600; pointer-events: none; }
+  #drop { position: fixed; inset: 8px; z-index: 50; border: 2px dashed #007aff88; border-radius: var(--r-lg); background: #f5f9ffee;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: #0a5bd3; font-size: var(--fs-read); font-weight: 600; pointer-events: none; }
   #drop[hidden] { display: none; }
-  #drop small { font-size: 11.5px; font-weight: 400; color: var(--sub); }
+  #drop small { font-size: var(--fs-xs); font-weight: 400; color: var(--sub); }
 </style>
 </head>
 <body>

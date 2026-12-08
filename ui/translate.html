@@ -7,39 +7,33 @@
 <style>
   #log { flex: 1; min-height: 0; padding: 22px 26px 10px; }
   /* 引用的原文：与 Chat with Claude 一致，默认折叠成 3 行，点击展开 / 收起 */
-  .context { background: var(--soft); padding: 0 14px; border-block: 11px solid var(--soft); border-radius: 10px; font-size: 12px; color: var(--sub);
+  .context { background: var(--soft); padding: 0 14px; border-block: 11px solid var(--soft); border-radius: var(--r); font-size: var(--fs-xs); color: var(--sub);
     margin: 0 0 14px; white-space: pre-wrap; word-break: break-word; cursor: pointer;
     display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .context.open { display: block; cursor: text; }
   .context b { color: var(--ink); font-weight: 600; }
-  .empty { color: var(--sub); font-size: 12.5px; text-align: center; margin: 34px 0; line-height: 2; }
-  .user { margin: 0 0 14px auto; background: #e9f2ff; color: #17324f; border-radius: 14px 14px 4px 14px;
-    padding: 9px 14px; width: max-content; max-width: 86%; font-size: 13.5px; white-space: pre-wrap; word-break: break-word; }
+  .empty { color: var(--sub); font-size: var(--fs); text-align: center; margin: 34px 0; line-height: 2; }
+  .user { margin: 0 0 14px auto; background: var(--accent-soft); color: var(--ink); border-radius: var(--r-lg) var(--r-lg) var(--r-sm) var(--r-lg);
+    padding: 9px 14px; width: max-content; max-width: 86%; font-size: var(--fs-read); white-space: pre-wrap; word-break: break-word; }
   .user.long { cursor: pointer; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .user.long.open { display: block; cursor: text; }
   .shot { margin: 0 0 14px auto; width: max-content; max-width: 86%; }
-  .shot img { display: block; max-width: 100%; max-height: 150px; border-radius: 10px; border: 1px solid var(--line); }
+  .shot img { display: block; max-width: 100%; max-height: 150px; border-radius: var(--r); border: 1px solid var(--line); }
   .turn { margin-bottom: 22px; }
-  .tr { font-size: 15.5px; line-height: 1.85; font-weight: 400; word-break: break-word; }
-  .explain { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); font-size: 13px; line-height: 1.8; color: #4a4d55; }
+  .tr { font-size: var(--fs-read); line-height: 1.85; font-weight: 400; word-break: break-word; }
+  .explain { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); font-size: var(--fs); line-height: 1.8; color: var(--ink); }
   .explain strong { color: var(--ink); }
   .explain ul { margin-bottom: .5em; }
-  .tools { display: flex; gap: 12px; margin-top: 8px; font-size: 11px; }
+  .tools { display: flex; gap: 12px; margin-top: 8px; font-size: var(--fs-xs); }
   .tools button { border: 0; background: none; color: var(--sub); padding: 0; }
   .tools button:hover { color: var(--accent); }
   .turn > [hidden] { display: none; }
   .regen-error { margin-top: 8px; }
-  .thinking { color: var(--sub); font-size: 12.5px; display: flex; align-items: center; gap: 10px; }
-  .notice { color: var(--sub); font-size: 12px; text-align: center; margin: 0 0 16px; }
-  .composer { flex: none; margin: 0 18px 16px; padding: 10px 12px 8px; border: 1px solid var(--line); border-radius: 12px; background: #fff;
-    transition: border-color .15s, box-shadow .15s; }
-  .composer:focus-within { border-color: #007aff88; box-shadow: 0 0 0 3px #007aff1a; }
+  .thinking { color: var(--sub); font-size: var(--fs); display: flex; align-items: center; gap: 10px; }
+  .notice { color: var(--sub); font-size: var(--fs-xs); text-align: center; margin: 0 0 16px; }
   textarea { width: 100%; border: 0; resize: none; height: 46px; max-height: 160px; background: transparent; color: var(--ink);
-    outline: none !important; font-size: 13.5px; line-height: 1.6; }
-  .composer-bottom { display: flex; gap: 8px; align-items: center; color: var(--sub); font-size: 10.5px; }
-  .composer-bottom .spacer { flex: 1; }
-  .composer .btn { padding: 4px 13px; }
-  #drop { position: fixed; inset: 8px; z-index: 50; border: 2px dashed #007aff88; border-radius: 14px; background: #f5f9ffee;
+    outline: none !important; font-size: var(--fs-read); line-height: 1.6; }
+  #drop { position: fixed; inset: 8px; z-index: 50; border: 2px dashed #007aff88; border-radius: var(--r-lg); background: #f5f9ffee;
     display: flex; align-items: center; justify-content: center; font-weight: 600; color: var(--accent); pointer-events: none; }
   #drop[hidden] { display: none; }
 </style>
