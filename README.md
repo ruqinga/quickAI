@@ -392,6 +392,7 @@ Chat with AI 的标题会显示当前引擎。点“✂ 截图”或按 Ctrl+Shi
 
 - 页面样式：字号、圆角、颜色、输入框只用 `ui/base.css` 里定义的；改完运行 `tests\gallery.ahk` 截全部页面对照
 - 新功能放 `features/<名字>/`，自己读 `actions.ini` 里的设置（`cfg.general`）
+- 提示词里涉及个人信息（身份、单位、研究方向等）的写在 `modules/<模块>/prompt.local.md`：不提交，存在时优先于 `prompt.md`。仓库里只放通用版
 - 要接进聊天窗口用 `lib/ChatPlugins.ahk`，要在设置窗口加一页用 `lib/SettingsPages.ahk`；不要把功能代码写进窗口类
 - `lib/` 里的代码不引用 `features/`
 - 较早的功能（翻译、词典、缩写、文件）还在 `lib/` 里，改到时再拆出来

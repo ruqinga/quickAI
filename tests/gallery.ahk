@@ -34,6 +34,7 @@ try DirDelete(box, true)
 DirCreate(box)
 DirCopy(A_ScriptDir "\..\modules", box "\modules")
 DirCopy(A_ScriptDir "\..\examples", box "\examples")
+try FileDelete(box "\modules\*\*.local.md")   ; 截图会给别人看，不带个人提示词
 FileAppend("[General]`nProvider=api:Mock`nTimeoutSec=30`nAutoClassify=0`n"
     . "[Api.Mock]`nBaseUrl=http://127.0.0.1:18765`nApiKey=good-key`nModel=a`nVision=1`n", box "\actions.ini", "UTF-8-RAW")
 TurnSession.tmpDir := box, ScreenSnip.tmpDir := box, ClaudeSession.workDir := A_Temp

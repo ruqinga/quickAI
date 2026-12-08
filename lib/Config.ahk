@@ -116,7 +116,9 @@ class AppConfig {
         }
         read := f => FileExist(dir "\" f) ? Trim(FileRead(dir "\" f, "UTF-8"), " `t`r`n") : ""
         SplitPath(dir, &folder)
-        return AppConfig.MakeAction(s, folder, dir, read("prompt.md"), read("image.md"))
+        ; prompt.local.md / image.local.md 是个人版：不提交，有内容时优先
+        own := n => read(n ".local.md") || read(n ".md")
+        return AppConfig.MakeAction(s, folder, dir, own("prompt"), own("image"))
     }
 
     static SortStrings(arr) {
