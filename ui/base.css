@@ -51,6 +51,11 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid #007aff66; out
 #engine option, #engine optgroup { color: var(--ink); background: #fff; }
 .composer-bottom > span:first-child { min-width: 0; overflow: hidden; white-space: nowrap; }
 
+.top-btn { flex: none; border: 0; background: none; color: var(--sub); font-size: 11.5px; border-radius: 7px; padding: 2px 7px; }
+.top-btn:hover { background: var(--soft); color: var(--ink); }
+#pin { filter: grayscale(1); opacity: .45; }
+#pin.on { filter: none; opacity: 1; background: #e9f2ff; }
+
 .eyebrow { font-size: 10.5px; letter-spacing: 1.4px; color: var(--sub); margin-bottom: 8px; text-transform: uppercase; }
 
 .btn {

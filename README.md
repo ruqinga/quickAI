@@ -78,10 +78,20 @@ CLI 路径（`ClaudePath` / `CodexPath`）留空时自动检测，顺序是：PA
 
 - 等待结果期间可以继续用电脑，也可以同时开多个窗口
 - 关闭窗口时，正在进行的调用会被终止
-- 托盘菜单：重新加载配置 / 打开配置文件 / 暂停/启用 / 开机自启 / 检查更新 / 退出
+- 托盘菜单：工作窗口 / 重新加载配置 / 打开配置文件 / 暂停/启用 / 开机自启 / 检查更新 / 退出
 - 检查更新（托盘菜单或设置 → 通用）：比较本地 `VERSION` 与 GitHub `main` 分支上的 `VERSION`，有新版时打开项目页面。不会自动下载或覆盖文件：用 git 安装的运行 `git pull`，否则重新下载。发布新版时要把 `VERSION` 的数字调大
 - 界面风格：Apple（取自 `style-preview.html` 的 01 方案）。结果/聊天窗口用 WebView2 渲染（Win11 自带运行库），页面在 `ui\`，改 `ui\base.css` 可调整配色字号
 - 安全设置：默认用 `--tools ""` 调用，Claude **没有任何工具**，不能读写文件，也不能执行命令
+
+## 工作窗口、置顶、历史记录
+
+- 打开：托盘 →“工作窗口”，或聊天小窗顶栏的“展开”（带着当前对话过去）
+- 窗口默认**不置顶**，点顶栏 📌 切换（查词窗口默认置顶）
+- 左侧是历史记录：按类型自动分类，可搜索；右键或“⋯”改类别、重新分类、删除。手动改过类别的对话不再自动变动
+- 删除的对话进 quickAI 自己的回收站，30 天后清除。**翻译对话不进历史列表，直接放在回收站**
+- 分类规则是 `classify.md`（首次从 `classify.example.md` 复制，更新时不覆盖）。“调整分类规则”可以直接改，或说出要求让 AI 改，看过改动再保存。改规则只影响之后的对话
+- 历史保存在 `%LOCALAPPDATA%\quickAI\history`，只在本机，**包含引用的邮件、聊天等原文**。`actions.ini` 的 `SaveHistory=0` 关闭记录，`AutoClassify=0` 关闭自动分类（分类会让每个新对话多一次很小的 AI 调用）
+- 查词和命令插件不记录。截图在历史里只记为“【截图】”
 
 ## 速度：预热加速 + 边生成边显示
 
@@ -122,6 +132,7 @@ Type=oneshot
 BusyText=润色中…
 ```
 
+- 命令插件 `Type=command`：见下节
 - `Type=oneshot`：调用一次，结果显示在小窗口里；`Type=chat`：多轮聊天窗口；`Type=translate`：翻译窗口（连续发送 + 截图）
 - `prompt.md` 里的占位符：`{text}` = 选中的文字；chat 模板里 `{input}` = 你输入的第一个问题。oneshot 不写 `{text}` 时，选中文字自动接在提示词后面
 - translate 的 `prompt.md` 是整套规则，只随窗口里的第一条消息发送一次，之后的句子直接续写同一个对话
@@ -129,6 +140,23 @@ BusyText=润色中…
 - `NeedSelection=1`：没选中文字时只提示“未检测到选中文字”，不调用 Claude
 - `Args=` 可以给单个动作加额外参数，例如 `Args=--model opus`
 - `Icon=` / `Desc=`：菜单里的图标（一个字符）和一行说明；`ResultLabel=` / `CopyLabel=`：结果窗口里的标题与复制按钮文字
+
+### 命令插件
+
+不经过 AI，运行任意语言的脚本。`module.ini` 里写：
+
+```ini
+Name=字数统计
+Type=command
+NeedSelection=1
+Command=python "{dir}\run.py"
+```
+
+- 选中文字（UTF-8）从标准输入传入，标准输出显示在结果窗口；`{dir}` 换成插件文件夹
+- 第一次运行前会弹窗显示完整命令并征得同意（记在 `%LOCALAPPDATA%\quickAI\allowed-plugins.txt`）。命令行改了会重新询问；脚本文件内容的改动不会触发询问，所以只装信任的插件
+- 示例：把 `examples\04-word-count` 复制到 `modules\` 下，然后“重新加载配置”
+
+索引插件接口尚未实现。
 
 `[General]` 节里的常用设置：
 
@@ -180,6 +208,9 @@ lib\SlideMenu.ahk        列表菜单（MenuStyle=list 时使用）
 lib\WebWindows.ahk       WebView2 窗口：无边框圆角、与页面通信
 lib\ClaudeStream.ahk     常驻 claude 进程（管道 + stream-json）：流式输出、预热待命池
 lib\CodexSession.ahk     Codex app-server 适配
+lib\History.ahk          对话历史、回收站、自动分类
+lib\Workspace.ahk        工作窗口（页面是 ui\chat.html + ui\workspace.js / .css）
+lib\Plugins.ahk          命令插件与运行许可
 lib\EngineSwitch.ahk     窗口内切换引擎：下拉菜单、对话记录与带给新引擎的上下文
 lib\TurnSession.ahk      OpenAI 兼容 API（ApiSession）与通用命令行 agent（CliAgentSession）
 lib\NetClient.ahk        网络请求：隐藏的 WebView2 页面（ui\net.html）用 fetch 流式读取，不启动外部程序

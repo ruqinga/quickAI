@@ -1,6 +1,7 @@
 ; 窗口内切换引擎：只改本窗口（app 是开窗时的快照），全局默认引擎不变。
 ; 新引擎没有之前的会话，所以本窗口记下问答，切换后的第一次提问把记录一起发过去。
 #Include WinOcr.ahk
+#Include History.ahk
 
 class ChatMemory {
     turns := []        ; [{ask: 发出的内容（字符串或 content 数组）, reply: 回答}]
@@ -61,6 +62,32 @@ class ChatMemory {
 class WebAiWindow extends WebWindow {
     answered := false   ; memory 的最后一轮是否就是最近发出的 asked
     dropped := ""       ; 重新生成时暂时撤下的上一次回答
+    convId := ""        ; 本窗口对话在历史记录里的 id
+    shown := ""         ; 最近一问在界面上显示的文字（历史记录用它，而不是拼好提示词的内容）
+    shownContext := ""
+    regenerating := false
+
+    HistoryType() => "chat"
+
+    SaveTurn(sent, reply) {
+        if (!History.On() || !this.app.cfg.saveHistory)
+            return
+        turn := Map("user", this.shown, "context", this.shownContext, "sent", WebAiWindow.PlainText(sent)
+            , "reply", reply, "engine", this.EngineName())
+        fresh := this.convId = ""
+        this.convId := History.Append(this.convId, this.HistoryType(), turn, this.regenerating)
+        if (fresh && this.HistoryType() != "translate" && this.app.cfg.autoClassify)
+            Classifier.Run(this.app, this.convId)
+    }
+
+    static PlainText(content) {
+        if !(content is Array)
+            return content
+        out := ""
+        for p in content
+            out .= (p["type"] = "text") ? p["text"] : "【截图】`n"
+        return out
+    }
 
     ; 换一个不带历史的新会话，下一次发送时补上对话记录
     Fresh() {
@@ -80,7 +107,7 @@ class WebAiWindow extends WebWindow {
         if (!this.CanSwitch() || !this.HasOwnProp("asked"))
             return
         if this.answered
-            this.dropped := this.memory.turns.Pop(), this.answered := false
+            this.dropped := this.memory.turns.Pop(), this.answered := false, this.regenerating := true
         this.Fresh()
         this.Send(this.asked)
     }
@@ -89,12 +116,13 @@ class WebAiWindow extends WebWindow {
         if r.ok {
             this.memory.Add(this.asked, r.text)
             this.answered := true
+            this.SaveTurn(this.asked, r.text)
         } else if this.dropped {   ; 重新生成失败：保留原来的回答
             this.memory.turns.Push(this.dropped)
             this.answered := true
             this._Forget()         ; 当前会话不知道原回答
         }
-        this.dropped := ""
+        this.dropped := "", this.regenerating := false
     }
 
     ; ---- 下拉菜单：按提供商分组，组内是模型。选项值是“引擎id|模型” ----

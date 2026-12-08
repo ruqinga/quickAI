@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <title>quickAI</title>
 <link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="workspace.css">
 <style>
   #log { flex: 1; min-height: 0; padding: 22px 26px 10px; }
   .context { background: var(--soft); padding: 0 14px; border-block: 11px solid var(--soft); border-radius: 10px; font-size: 12px; color: var(--sub);
@@ -56,8 +57,20 @@
   <div class="top">
     <span class="dots"><i title="关闭">×</i><i title="最小化">−</i><i></i></span>
     <span class="label" id="title">Chat with AI</span>
+    <button class="top-btn" id="expand" hidden title="在工作窗口里继续（历史记录、资料）">展开</button>
     <span class="brand"><img src="logo.svg" alt="">quickAI</span>
   </div>
+  <div class="shell">
+  <nav id="ribbon" class="ws">
+    <button class="on">对话</button><button id="nav-plugins">插件</button><button id="nav-settings" class="end">设置</button>
+  </nav>
+  <aside id="side" class="ws">
+    <button class="btn" id="new-chat">＋ 新对话</button>
+    <input id="search" placeholder="搜索历史记录…" aria-label="搜索历史记录">
+    <div id="history" class="scroll"></div>
+    <div class="foot"><button id="edit-rules">调整分类规则</button><button id="trash">🗑 回收站</button></div>
+  </aside>
+  <div class="column">
   <div id="log" class="scroll selectable"></div>
   <div id="drop" hidden>松开鼠标，添加文件<small>基于文件内容讨论 · 文本、代码、PDF、Word、PPT、Excel、图片</small></div>
   <div class="composer">
@@ -71,6 +84,16 @@
       <button class="btn primary" id="send">发送 ↑</button>
     </div>
   </div>
+  </div>
+  <section id="panel" class="ws"><button id="handle">‹ 资料</button><div id="materials"></div></section>
+  </div>
+  <div id="rules" hidden><div class="card">
+    <b>分类规则</b>
+    <div class="line"><input id="rules-want" placeholder="告诉 AI 怎么改，例如：把投稿相关的单独分一类" aria-label="修改要求"><button class="btn" id="rules-ask">让 AI 改</button></div>
+    <textarea id="rules-text" aria-label="分类规则全文" spellcheck="false"></textarea>
+    <div id="diff"></div>
+    <div class="line"><span id="rules-msg" aria-live="polite"></span><span class="gap"></span><button class="btn" id="rules-close">取消</button><button class="btn primary" id="rules-save">保存</button></div>
+  </div></div>
 <script src="common.js"></script>
 <script src="files.js"></script>
 <script>
@@ -202,7 +225,43 @@
     attachment = ''; $('attachment').hidden = true; $('attachment').querySelector('img').removeAttribute('src');
     input.value = ''; autoGrow();
     wait();
-    host.send('send', { text: payload });
+    host.send('send', { text: payload, shown: ready.length ? q + '\n📄 ' + ready.map(f => f.name).join('、') : q });
+    window.refreshPanel?.();
+  }
+
+  function copyButton(box, text) {
+    const t = add('<button>复制</button>', 'tools', box);
+    t.firstChild.onclick = () => { host.send('copy', { text }); t.firstChild.textContent = '已复制 ✓'; setTimeout(() => t.firstChild.textContent = '复制', 1200); };
+    return t;
+  }
+  function showContext(text) {
+    const c = add('', 'context');
+    c.innerHTML = '<b>引用的内容</b> · ';
+    c.appendChild(document.createTextNode(text));
+    c.title = '点击展开 / 收起';
+    c.onclick = () => { if (!String(getSelection())) { c.classList.toggle('open'); reportSize(); } };
+  }
+  // 工作窗口打开历史对话 / 新对话
+  function showConversation(m) {
+    log.replaceChildren();
+    live = prev = last = null; files = []; renderFiles();
+    attachment = ''; $('attachment').hidden = true;
+    for (const t of m.turns) {
+      if (t.context) showContext(t.context);
+      add('', 'user').textContent = t.user;
+      const box = add('', 'answer');
+      add('✳ ' + t.engine, 'who', box);
+      add(md(t.reply), 'reply md', box);
+      box.dataset.ok = '1';
+      const tools = copyButton(box, t.reply);
+      last = box;
+      if (t === m.turns[m.turns.length - 1]) regenButton(tools);
+    }
+    if (!m.turns.length) add('直接提问即可；也可以把文件拖进来，基于文件讨论', 'empty');
+    $('title').textContent = m.title || '新对话';
+    window.refreshPanel?.();
+    scrollDown();
+    input.focus();
   }
 
   host.on(m => {
@@ -213,11 +272,7 @@
       engineMenu(m.engines, m.provider, $('snip'));
       busyText = m.busyText || busyText;
       if (m.context) {
-        const c = add('', 'context');
-        c.innerHTML = '<b>引用的内容</b> · ';
-        c.appendChild(document.createTextNode(m.context));
-        c.title = '点击展开 / 收起';
-        c.onclick = () => { if (!String(getSelection())) { c.classList.toggle('open'); reportSize(); } };
+        showContext(m.context);
         input.placeholder = window.basePlaceholder = '针对这段内容问点什么…';
       } else {
         add('没有选中文字，直接提问即可；也可以把文件拖进来，基于文件讨论', 'empty');
@@ -250,8 +305,7 @@
         if (!box) { box = newAnswer(); add('', 'reply md', box); }
         box.querySelector('.reply').innerHTML = md(m.text);
         box.dataset.ok = '1';
-        const t = add('<button>复制</button>', 'tools', box);
-        t.firstChild.onclick = () => { host.send('copy', { text: m.text }); t.firstChild.textContent = '已复制 ✓'; setTimeout(() => t.firstChild.textContent = '复制', 1200); };
+        const t = copyButton(box, m.text);
         prev?.remove(); last = box; regenButton(t);
       } else if (prev?.dataset.ok) {   // 重新生成失败：换回原来的回答
         box?.remove();
@@ -270,6 +324,10 @@
       if ($('engine')) $('engine').value = m.id;
       if (m.changed) { log.querySelector('.empty')?.remove(); add('', 'switched').textContent = '已切换到 ' + m.engine; }
       input.focus();
+    } else if (m.type === 'history') {
+      $('expand').hidden = !m.on || location.hash === '#workspace';
+    } else if (m.type === 'load') {
+      showConversation(m);
     } else if (m.type === 'attachment') {
       attachment = m.src; $('attachment').hidden = false; $('attachment').querySelector('img').src = m.src; reportSize();
     } else if (m.type === 'notice') {
@@ -287,6 +345,10 @@
   $('remove-image').onclick = () => { attachment = ''; $('attachment').hidden = true; $('attachment').querySelector('img').removeAttribute('src'); host.send('removeImage'); reportSize(); };
   document.addEventListener('keydown', e => { if (e.ctrlKey && e.shiftKey && e.code === 'KeyS') { e.preventDefault(); $('snip').click(); } });
   $('send').onclick = send;
+  $('expand').onclick = () => { if (!busy) host.send('expand'); };
+</script>
+<script src="workspace.js"></script>
+<script>
   host.send('ready');
 </script>
 </body>

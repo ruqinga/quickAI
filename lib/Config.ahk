@@ -58,6 +58,8 @@ class AppConfig {
         this.clipWaitSec := get("ClipWaitSec", 1) + 0
         this.extraArgs := get("ExtraArgs", '--tools "" --safe-mode --model sonnet')
         this.fontSize := Integer(get("FontSize", 10))
+        this.saveHistory := Integer(get("SaveHistory", 1))
+        this.autoClassify := Integer(get("AutoClassify", 1))
         this.claudeModels := get("ClaudeModels", "sonnet,opus,haiku")   ; 窗口里 Claude 可选的模型
         this.menuStyle := StrLower(get("MenuStyle", "wheel"))
         this.warm := Integer(get("Warm", 1))
@@ -132,6 +134,7 @@ class AppConfig {
         a.busyText := sg("BusyText", a.type = "chat" ? "思考中…" : "处理中…")
         a.title := sg("Title", a.name)
         a.args := sg("Args", "")
+        a.command := sg("Command", "")
         a.icon := sg("Icon", a.type = "chat" ? "◌" : "✦")
         a.desc := sg("Desc", "")
         a.sourceLabel := sg("SourceLabel", "原文")

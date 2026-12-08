@@ -1,5 +1,6 @@
 # 个人配置：首次运行时由 actions.example.ini 自动复制生成
 actions.ini
+classify.md
 # 启动快捷方式含本机绝对路径，首次运行时自动生成
 *.lnk
 # 生成物与本地测试输出

@@ -21,6 +21,20 @@ function wireTopBar() {
   close.addEventListener('click', () => host.send('close'));
   min.addEventListener('click', () => host.send('minimize'));
   document.addEventListener('keydown', e => { if (e.key === 'Escape') host.send('close'); });
+  if (!document.body.dataset.nopin) {
+    const pin = document.createElement('button');
+    pin.id = 'pin';
+    pin.className = 'top-btn';
+    pin.textContent = '📌';
+    pin.onclick = () => host.send('pin');
+    top.querySelector('.brand')?.before(pin);
+    host.on(m => {
+      if (m.type !== 'pin') return;
+      pin.classList.toggle('on', !!m.on);
+      pin.setAttribute('aria-pressed', String(!!m.on));
+      pin.title = m.on ? '取消置顶' : '置顶窗口';
+    });
+  }
   document.addEventListener('contextmenu', e => { if (!e.target.closest('.selectable, textarea')) e.preventDefault(); });
 }
 

@@ -76,6 +76,7 @@ WaitFor(fn, secs := 30) {
 Js(win, code) => win.wv.ExecuteScriptAsync(code).await()
 Say(win, text) => Js(win, "input.value='" text "';send()")
 Pick(win, id) {
+    WaitFor(() => Js(win, "!!document.getElementById('engine')") = "true")   ; 菜单可能还没画出来
     if !InStr(id, "|")   ; 只给提供商：取该组第一个模型
         id := StrReplace(Js(win, "[...engine.options].find(o=>o.value.startsWith('" id "|')).value"), "`"")
     Js(win, "engine.value='" id "';engine.onchange()")

@@ -1,8 +1,9 @@
+; 内部函数一律按引用传 s：按值传会每次复制整个字符串，几百 KB 要解析几秒
 ; 最小 JSON 解析器：对象 -> Map，数组 -> Array，true/false -> 1/0，null -> ""
 class Json {
     static Parse(s) {
         pos := 1
-        v := Json._Val(s, &pos)
+        v := Json._Val(&s, &pos)
         return v
     }
 
@@ -42,33 +43,33 @@ class Json {
         return '"' s '"'
     }
 
-    static _Ws(s, &pos) {
+    static _Ws(&s, &pos) {
         if RegExMatch(s, "\G[ \t\r\n]*", &m, pos)
             pos += m.Len
     }
 
-    static _Val(s, &pos) {
-        Json._Ws(s, &pos)
+    static _Val(&s, &pos) {
+        Json._Ws(&s, &pos)
         ch := SubStr(s, pos, 1)
         if (ch = "{") {
             obj := Map()
             pos++
-            Json._Ws(s, &pos)
+            Json._Ws(&s, &pos)
             if (SubStr(s, pos, 1) = "}") {
                 pos++
                 return obj
             }
             loop {
-                Json._Ws(s, &pos)
+                Json._Ws(&s, &pos)
                 if (SubStr(s, pos, 1) != '"')
                     throw Error("JSON: 位置 " pos " 处应为键名")
-                k := Json._Str(s, &pos)
-                Json._Ws(s, &pos)
+                k := Json._Str(&s, &pos)
+                Json._Ws(&s, &pos)
                 if (SubStr(s, pos, 1) != ":")
                     throw Error("JSON: 位置 " pos " 处应为冒号")
                 pos++
-                obj[k] := Json._Val(s, &pos)
-                Json._Ws(s, &pos)
+                obj[k] := Json._Val(&s, &pos)
+                Json._Ws(&s, &pos)
                 c := SubStr(s, pos, 1)
                 pos++
                 if (c = "}")
@@ -80,14 +81,14 @@ class Json {
         if (ch = "[") {
             arr := []
             pos++
-            Json._Ws(s, &pos)
+            Json._Ws(&s, &pos)
             if (SubStr(s, pos, 1) = "]") {
                 pos++
                 return arr
             }
             loop {
-                arr.Push(Json._Val(s, &pos))
-                Json._Ws(s, &pos)
+                arr.Push(Json._Val(&s, &pos))
+                Json._Ws(&s, &pos)
                 c := SubStr(s, pos, 1)
                 pos++
                 if (c = "]")
@@ -97,7 +98,7 @@ class Json {
             }
         }
         if (ch = '"')
-            return Json._Str(s, &pos)
+            return Json._Str(&s, &pos)
         if (SubStr(s, pos, 4) == "true") {
             pos += 4
             return true
@@ -117,7 +118,7 @@ class Json {
         throw Error("JSON: 位置 " pos " 处有无法识别的字符")
     }
 
-    static _Str(s, &pos) {
+    static _Str(&s, &pos) {
         pos++  ; 跳过开头的引号
         out := ""
         loop {

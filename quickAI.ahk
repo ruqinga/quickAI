@@ -14,6 +14,8 @@ CoordMode "Mouse", "Screen"
 #Include lib\NetClient.ahk
 #Include lib\TurnSession.ahk
 #Include lib\SettingsWindow.ahk
+#Include lib\Workspace.ahk
+#Include lib\Plugins.ahk
 #Include lib\ScreenSnip.ahk
 #Include lib\SlideMenu.ahk
 #Include lib\RadialMenu.ahk
@@ -61,6 +63,11 @@ class QuickAIApp {
         OnExit((*) => WarmPool.Shutdown())   ; 退出时结束待命 / 对话中的 claude 进程
         OnExit((reason, code) => (FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") "  exit: " reason " code=" code "`n"
             , DATA_DIR "\exit.log", "UTF-8"), 0))
+        History.dir := DATA_DIR "\history"
+        PluginGate.file := DATA_DIR "\allowed-plugins.txt"
+        Classifier.file := A_ScriptDir "\classify.md"
+        Classifier.example := A_ScriptDir "\classify.example.md"
+        try History.Purge()
         this.cfg := ""
         this.claudePath := ""
         this.paused := false
@@ -327,6 +334,15 @@ class QuickAIApp {
                 MsgBox("查词需要 Microsoft Edge WebView2 Runtime。", APP_NAME)
             return
         }
+        if (a.type = "command") {
+            if (a.needSelection && Trim(text, " `t`r`n") = "")
+                TrayTip("先选中文字，再运行「" a.name "」。", APP_NAME)
+            else if !this.useWeb
+                MsgBox("命令插件需要 Microsoft Edge WebView2 Runtime。", APP_NAME)
+            else if PluginGate.Confirm(a)
+                CommandWindow(this, a, text, mx, my)
+            return
+        }
         if (this.cfg.provider != "claude") {
             a := a.Clone()
             a.title := StrReplace(a.title, "Claude", EngineLabel(this.cfg.provider))
@@ -358,6 +374,7 @@ class QuickAIApp {
 
     Snapshot() {
         copy := this.Clone()
+        copy.root := this.HasOwnProp("root") ? this.root : this
         copy.cfg := this.cfg.Clone()
         return copy
     }
@@ -492,6 +509,14 @@ class QuickAIApp {
         f.Write(txt), f.Close()
     }
 
+    ShowWorkspace() {
+        if !this.useWeb {
+            MsgBox("工作窗口需要 Microsoft Edge WebView2 Runtime。", APP_NAME)
+            return
+        }
+        WorkspaceWindow.Open(this)
+    }
+
     ShowSettings() {
         if !this.useWeb {
             Run('notepad.exe "' this.configPath '"')
@@ -540,6 +565,7 @@ class QuickAIApp {
     SetupTray() {
         t := A_TrayMenu
         t.Delete()
+        t.Add("工作窗口", (*) => this.ShowWorkspace())
         t.Add("设置…", (*) => this.ShowSettings())
         t.Add()
         this.engineMenu := Menu()

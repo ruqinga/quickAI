@@ -58,6 +58,7 @@ class WebWindow {
     }
     ; 所有功能窗口统一宽度；高度从 START_H 起随内容增高，最高为工作区的 MAX_RATIO
     static WIDTH := 560, START_H := 300, MIN_H := 240, MAX_RATIO := 0.8
+    pinned := false     ; 是否置顶（顶栏图钉切换）
 
     ; 预先创建共享的 WebView2 环境（启动时调用一次，之后开窗更快）
     static Warmup() {
@@ -67,6 +68,10 @@ class WebWindow {
     }
 
     __New(page, wDip, hDip, mx, my, title) {
+        this.CreatePage(page, wDip, hDip, mx, my, title)
+    }
+
+    CreatePage(page, wDip, hDip, mx, my, title) {
         EnablePerMonitorDpi()
         this.scale := DpiAt(mx, my) / 96
         this.ready := false
@@ -75,7 +80,7 @@ class WebWindow {
         this.ctrl := ""
         this.wv := ""
         this.mx := mx, this.my := my
-        g := Gui("+AlwaysOnTop -Caption +Resize +MinSize320x240 -DPIScale", title)
+        g := Gui((this.pinned ? "+AlwaysOnTop " : "") "-Caption +Resize +MinSize320x240 -DPIScale", title)
         g.BackColor := "FBFBFD"
         this.gui := g
         WebWindow.byHwnd[g.Hwnd] := this
@@ -144,6 +149,7 @@ class WebWindow {
         switch t {
             case "ready":
                 this.ready := true
+                this.Post(Map("type", "pin", "on", this.pinned ? 1 : 0))
                 q := this.queue, this.queue := []
                 for x in q
                     this.Post(x)
@@ -151,6 +157,10 @@ class WebWindow {
                 this.Close()
             case "minimize":
                 this.gui.Minimize()
+            case "pin":
+                this.pinned := !this.pinned
+                WinSetAlwaysOnTop(this.pinned, "ahk_id " this.gui.Hwnd)
+                this.Post(Map("type", "pin", "on", this.pinned ? 1 : 0))
             case "drag":
                 DllCall("ReleaseCapture")
                 PostMessage(0xA1, 2, 0, , "ahk_id " this.gui.Hwnd)   ; WM_NCLBUTTONDOWN, HTCAPTION
@@ -292,6 +302,8 @@ class WebResultWindow extends WebAiWindow {
         this.Run()
     }
 
+    HistoryType() => "result"
+
     Run() {
         this._DropSession()
         a := this.action
@@ -307,6 +319,11 @@ class WebResultWindow extends WebAiWindow {
         this._DropSession()
         if !this.gui
             return
+        if r.ok {
+            this.shown := this.text, this.shownContext := ""
+            this.regenerating := this.convId != ""   ; 同一窗口里的重新生成只保留最新结果
+            this.SaveTurn(this.text, Trim(r.text, "`r`n"))
+        }
         this.Post(Map("type", "result", "ok", r.ok ? 1 : 0, "text", Trim(r.text, "`r`n"), "error", r.error
             , "secs", Round((A_TickCount - t0) / 1000, 1)))
     }
@@ -350,13 +367,24 @@ class WebChatWindow extends WebAiWindow {
         this.memory := ChatMemory()
         ; 打开窗口时就取好进程：你打字的这段时间它正好完成启动
         this.sess := app.NewSession(action)
-        super.__New("chat.html", WebWindow.WIDTH, WebWindow.START_H, mx, my, action.title)
+        this.OpenPage(mx, my)
         this.Post(Map("type", "init", "title", action.title, "provider", this.Current(), "engine", this.EngineName(), "engines", this.EngineChoices(), "busyText", action.busyText
             , "context", this.contextPending ? SubStr(Trim(selText, " `t`r`n"), 1, 20000) : ""))
         this.LoadApiModels()
+        this.Post(Map("type", "history", "on", History.On() && app.cfg.saveHistory ? 1 : 0))
     }
 
+    OpenPage(mx, my) => this.CreatePage("chat.html", WebWindow.WIDTH, WebWindow.START_H, mx, my, this.action.title)
+
     OnMessage(m) {
+        if (m["type"] = "expand") {   ; 小窗 → 工作窗口
+            if !this.busy {
+                id := this.convId, app := this.app
+                this.Close()
+                WorkspaceWindow.Open(app, id)
+            }
+            return
+        }
         if (m["type"] = "image") {   ; 拖进来的图片（页面已转成 PNG）
             b64 := m.Get("b64", "")
             bytes := StrLen(b64) * 3 // 4
@@ -399,6 +427,8 @@ class WebChatWindow extends WebAiWindow {
             this.pendingShot := ""
         }
         this.answered := false
+        this.shown := m.Get("shown", q)
+        this.shownContext := this.contextPending ? Trim(this.selText, " `t`r`n") : ""
         this.Send(msg)
     }
 
@@ -487,8 +517,10 @@ class WebTranslateWindow extends WebAiWindow {
             , "context", SubStr(sel, 1, 20000)))
         this.LoadApiModels()
         if (sel != "")
-            this._Enqueue(this._TextContent(sel))
+            this._Enqueue(this._TextContent(sel), sel)
     }
+
+    HistoryType() => "translate"
 
     ; prompt.md 是整套翻译规则：只随第一条消息发送一次，之后的句子直接续写同一个对话
     ; （兼容旧写法：含 {text} 的模板每条都套用）
@@ -511,7 +543,7 @@ class WebTranslateWindow extends WebAiWindow {
             case "send":
                 t := Trim(m.Get("text", ""), " `t`r`n")
                 if (t != "")
-                    this._Enqueue(this._TextContent(t))
+                    this._Enqueue(this._TextContent(t), t)
             case "snip":
                 this._Snip()
             case "engine":
@@ -531,7 +563,7 @@ class WebTranslateWindow extends WebAiWindow {
 
     Send(content) {
         this.primed := true   ; 重发的内容或对话记录里已经带了翻译规则
-        this._Enqueue(content)
+        this._Enqueue(content, this.shown)
     }
 
     _Snip() {
@@ -557,11 +589,11 @@ class WebTranslateWindow extends WebAiWindow {
         this.Post(Map("type", "image", "src", "data:image/png;base64," shot.b64))
         content := [Map("type", "image", "source", Map("type", "base64", "media_type", "image/png", "data", shot.b64))
             , Map("type", "text", "text", this._Rules() this.action.imagePrompt)]
-        this._Enqueue(content)
+        this._Enqueue(content, "（截图翻译）")
     }
 
-    _Enqueue(content) {
-        this.pending.Push(content)
+    _Enqueue(content, shown) {
+        this.pending.Push({content: content, shown: shown})
         if !this.busy
             this._Next()
     }
@@ -569,7 +601,8 @@ class WebTranslateWindow extends WebAiWindow {
     _Next() {
         if (!this.gui || !this.pending.Length)
             return
-        content := this.pending.RemoveAt(1)
+        item := this.pending.RemoveAt(1)
+        content := item.content, this.shown := item.shown
         if (!this.sess || !this.sess.Alive()) {
             if this.sess
                 this.sess.Close()
@@ -625,6 +658,8 @@ class WebDictionaryWindow extends WebWindow {
         }
         WebDictionaryWindow.current := WebDictionaryWindow(text, mx, my)
     }
+
+    pinned := true      ; 查词要边读边看，默认置顶
 
     static selectionKeys := ["~LButton Up", "~+Left Up", "~+Right Up", "~+Up Up", "~+Down Up"]
 
