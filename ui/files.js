@@ -166,10 +166,44 @@ async function imageToPng(file) {
   return c.toDataURL('image/png').split(',')[1];
 }
 
+// 拖进来的文件在本机的路径：只有宿主（AutoHotkey）能取到，问它要
+let pathSeq = 0;
+const pathWaiters = new Map();
+function lookupPaths(list) {
+  const view = window.chrome?.webview;
+  if (!view?.postMessageWithAdditionalObjects) return Promise.resolve([]);
+  const id = ++pathSeq;
+  return new Promise(resolve => {
+    pathWaiters.set(id, resolve);
+    view.postMessageWithAdditionalObjects({ type: 'paths', id }, list);
+    setTimeout(() => { if (pathWaiters.delete(id)) resolve([]); }, 3000);
+  });
+}
+host.on(m => {
+  if (m.type !== 'paths') return;
+  pathWaiters.get(m.id)?.(m.items);
+  pathWaiters.delete(m.id);
+});
+
+// 整个页面接收拖入的文件
+function wireDrop(overlay, onFiles) {
+  let depth = 0;
+  const hasFiles = e => [...(e.dataTransfer?.types || [])].includes('Files');
+  document.addEventListener('dragenter', e => { if (!hasFiles(e)) return; e.preventDefault(); depth++; overlay.hidden = false; });
+  document.addEventListener('dragover', e => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+  document.addEventListener('dragleave', e => { if (!hasFiles(e)) return; if (--depth <= 0) { depth = 0; overlay.hidden = true; } });
+  document.addEventListener('drop', e => {
+    e.preventDefault(); depth = 0; overlay.hidden = true;
+    if (e.dataTransfer?.files?.length) onFiles([...e.dataTransfer.files]);
+  });
+}
+
 // 把文件内容和问题拼成一条消息
 function composeWithFiles(files, question) {
   const q = question || '请阅读这些文件，概括主要内容和要点。';
   let s = '下面是我提供的 ' + files.length + ' 个文件，请基于文件内容回答后面的问题。\n\n';
-  for (const f of files) s += '<file name="' + f.name.replace(/"/g, "'") + '">\n' + f.text + '\n</file>\n\n';
+  const attr = v => String(v).replace(/"/g, "'");
+  for (const f of files)
+    s += '<file name="' + attr(f.name) + '"' + (f.short ? ' path="' + attr(f.short) + '"' : '') + '>\n' + f.text + '\n</file>\n\n';
   return s + '问题：' + q;
 }

@@ -122,10 +122,21 @@ class SlideMenu {
     }
 
     ; 选中文字的状态：n = 字数（-1 = 读取中）
-    SetContext(n, preview := "") {
+    SetContext(n, preview := "", paths := "") {
         if (n < 0)
             return
-        if (n > 0) {
+        if paths {
+            this.ctxLabel.Text := "已选中 " Files.Describe(paths)
+            names := ""
+            for p in paths
+                names .= (names = "" ? "" : "、") Files.Name(p)
+            this.ctxText.Text := SubStr(names, 1, 300)
+            for i, a in this.acts
+                if !Files.Accepts(a, paths) {
+                    this.dim[i] := true
+                    this._Paint(i, i = this.hot)
+                }
+        } else if (n > 0) {
             this.ctxLabel.Text := "已选中 " n " 字"
             this.ctxText.Text := RegExReplace(SubStr(preview, 1, 300), "\s+", " ")
         } else {

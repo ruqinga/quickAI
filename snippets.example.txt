@@ -1,0 +1,18 @@
+quickAI 缩写替换。打出缩写就立即换成下面的内容，不经过 AI。改完保存，几秒后生效。
+
+写法：一行 [;缩写] ，下面直到下一个缩写之前的内容都是替换结果（可以多行）。
+缩写要以标点开头（; : / , .），区分大小写。中文输入状态下不触发，切到英文再打。
+可用占位符：{date} 日期　{time} 时间　{datetime} 日期和时间　{clipboard} 剪贴板里的文字
+
+第一个 [缩写] 之前的文字（也就是这段说明）会被忽略。
+
+[;date]
+{date}
+
+[;now]
+{datetime}
+
+[;thanks]
+Thank you very much for your message. I will get back to you soon.
+
+Best regards,

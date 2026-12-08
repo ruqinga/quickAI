@@ -58,6 +58,7 @@ class AppConfig {
         this.clipWaitSec := get("ClipWaitSec", 1) + 0
         this.extraArgs := get("ExtraArgs", '--tools "" --safe-mode --model sonnet')
         this.fontSize := Integer(get("FontSize", 10))
+        this.snippets := Integer(get("Snippets", 1))   ; 缩写替换
         this.saveHistory := Integer(get("SaveHistory", 1))
         this.autoClassify := Integer(get("AutoClassify", 1))
         this.claudeModels := get("ClaudeModels", "sonnet,opus,haiku")   ; 窗口里 Claude 可选的模型
@@ -135,6 +136,8 @@ class AppConfig {
         a.title := sg("Title", a.name)
         a.args := sg("Args", "")
         a.command := sg("Command", "")
+        a.accepts := sg("Accepts", "")        ; text,file,folder；空 = 按类型决定
+        a.extensions := sg("Extensions", "")  ; 限定扩展名，如 pdf,docx
         a.icon := sg("Icon", a.type = "chat" ? "◌" : "✦")
         a.desc := sg("Desc", "")
         a.sourceLabel := sg("SourceLabel", "原文")

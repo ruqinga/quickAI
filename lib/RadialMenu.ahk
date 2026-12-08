@@ -32,6 +32,7 @@ class RadialMenu {
         this.size := Round(2 * (this.R + 18 * s))
         this.hot := 0
         this.ctxN := -1
+        this.paths := ""
         this.dim := []
         loop this.acts.Length
             this.dim.Push(false)
@@ -123,10 +124,14 @@ class RadialMenu {
         return this.hot
     }
 
-    ; n = 选中字数（-1 = 读取中）
-    SetContext(n, preview := "") {
+    ; n = 选中字数（-1 = 读取中）；paths = 选中的是文件时的路径
+    SetContext(n, preview := "", paths := "") {
         this.ctxN := n
-        if (n = 0)
+        this.paths := paths
+        if paths {
+            for i, a in this.acts
+                this.dim[i] := !Files.Accepts(a, paths)
+        } else if (n = 0)
             for i, a in this.acts
                 this.dim[i] := a.needSelection
         this._Render()
@@ -189,8 +194,8 @@ class RadialMenu {
         if this.hot {
             a := this.acts[this.hot]
             if this.dim[this.hot] {
-                this._Text("需要先", this.ffText, 10 * s, false, c - w / 2, c - 17 * s, w, 16 * s, RadialMenu.SUB)
-                this._Text("选中文字", this.ffText, 10 * s, false, c - w / 2, c + 1 * s, w, 16 * s, RadialMenu.SUB)
+                this._Text(this.paths ? "处理不了" : "需要先", this.ffText, 10 * s, false, c - w / 2, c - 17 * s, w, 16 * s, RadialMenu.SUB)
+                this._Text(this.paths ? "这类内容" : "选中文字", this.ffText, 10 * s, false, c - w / 2, c + 1 * s, w, 16 * s, RadialMenu.SUB)
             } else {
                 tip := this.mode = "key" ? "回车执行" : this.mode = "click" ? "单击执行" : "松开执行"
                 this._Text(tip, this.ffText, 10 * s, false, c - w / 2, c - 9 * s, w, 18 * s, RadialMenu.ACCENT)
@@ -200,6 +205,9 @@ class RadialMenu {
             this._Logo(c, c - 19 * s, 26 * s)
             if (this.ctxN < 0) {
                 this._Text("读取中…", this.ffText, 10 * s, false, c - w / 2, c - 2 * s, w, 18 * s, RadialMenu.SUB)
+            } else if this.paths {
+                this._Text(Files.Describe(this.paths), this.ffText, 10 * s, true, c - w / 2, c - 4 * s, w, 18 * s, RadialMenu.INK)
+                this._Text("已选中", this.ffText, 9 * s, false, c - w / 2, c + 12 * s, w, 14 * s, RadialMenu.SUB)
             } else if (this.ctxN = 0) {
                 this._Text("未选中文字", this.ffText, 9.5 * s, false, c - w / 2, c - 2 * s, w, 18 * s, RadialMenu.SUB)
             } else {

@@ -2,6 +2,7 @@
 #Include WebView2\WebView2.ahk
 #Include ClaudeStream.ahk
 #Include EngineSwitch.ahk
+#Include Files.ahk
 
 ; ---------- 每显示器 DPI ----------
 ; 让本线程创建的窗口按“每显示器 DPI（v2）”工作：坐标、尺寸都是真实像素，
@@ -113,7 +114,7 @@ class WebWindow {
         s.IsZoomControlEnabled := false
         s.AreBrowserAcceleratorKeysEnabled := false
         wv.SetVirtualHostNameToFolderMapping("quickai.ui", WebWindow.uiDir, 1)
-        this.msgToken := wv.add_WebMessageReceived((sender, args) => this._OnRaw(args.WebMessageAsJson))
+        this.msgToken := wv.add_WebMessageReceived((sender, args) => this._OnArgs(args))
         wv.Navigate("https://quickai.ui/" page)
         ctrl.Fill()
         ctrl.MoveFocus(0)
@@ -132,6 +133,40 @@ class WebWindow {
             return
         }
         try this.wv.PostWebMessageAsJson(Json.Stringify(obj))
+    }
+
+    ; 拖入的文件对象只能在回调里取路径
+    _OnArgs(args) {
+        raw := args.WebMessageAsJson
+        if (InStr(raw, '{"type":"paths"') != 1) {
+            this._OnRaw(raw)
+            return
+        }
+        paths := []
+        try {
+            list := args.AdditionalObjects
+            loop list.Count {
+                item := list.GetValueAtIndex(A_Index - 1)
+                file := ComObjQuery(item.Ptr, "{f2c19559-6bc1-4583-a757-90021be9afec}")   ; ICoreWebView2File
+                paths.Push(WebView2.File(ComObjValue(file)).Path)
+            }
+        } catch as e {
+            try %"LogError"%(e, "drop-paths")
+        }
+        SetTimer(() => this._ReplyPaths(raw, paths), -1)
+    }
+
+    _ReplyPaths(raw, paths) {
+        if !this.gui
+            return
+        items := []
+        for p in paths {
+            item := Map("path", p, "short", Files.ShortPath(p))
+            if (p != "" && Files.IsDir(p))
+                item["listing"] := Files.Listing(p)
+            items.Push(item)
+        }
+        this.Post(Map("type", "paths", "id", Json.Parse(raw).Get("id", 0), "items", items))
     }
 
     _OnRaw(raw) {
@@ -374,6 +409,21 @@ class WebChatWindow extends WebAiWindow {
         this.Post(Map("type", "history", "on", History.On() && app.cfg.saveHistory ? 1 : 0))
     }
 
+    HistoryType() => this.HasOwnProp("historyKind") ? this.historyKind : "chat"
+
+    ; 把选中的文件挂到对话里；auto 非空时读完直接发送（label 是气泡里显示的文字）
+    AttachFiles(paths, auto := "", label := "") {
+        items := []
+        for p in paths {
+            if (A_Index > Files.MAX_COUNT)
+                break
+            items.Push(Files.Item(p))
+        }
+        if (paths.Length > Files.MAX_COUNT)
+            this.Post(Map("type", "notice", "text", "一次最多 " Files.MAX_COUNT " 个，其余没有添加。"))
+        this.Post(Map("type", "files", "files", items, "auto", auto, "label", label))
+    }
+
     OpenPage(mx, my) => this.CreatePage("chat.html", WebWindow.WIDTH, WebWindow.START_H, mx, my, this.action.title)
 
     OnMessage(m) {
@@ -543,7 +593,11 @@ class WebTranslateWindow extends WebAiWindow {
             case "send":
                 t := Trim(m.Get("text", ""), " `t`r`n")
                 if (t != "")
-                    this._Enqueue(this._TextContent(t), t)
+                    this._Enqueue(this._TextContent(t), m.Get("shown", t))
+            case "image":   ; 拖进来的图片（页面已转成 PNG）
+                b64 := m.Get("b64", "")
+                if (b64 != "")
+                    this._TranslateImage({b64: b64, bytes: StrLen(b64) * 3 // 4}, "（图片翻译）")
             case "snip":
                 this._Snip()
             case "engine":
@@ -582,14 +636,18 @@ class WebTranslateWindow extends WebAiWindow {
             this.Post(Map("type", "focus"))
             return
         }
+        this._TranslateImage(shot, "（截图翻译）")
+    }
+
+    _TranslateImage(shot, shown) {
         if (shot.bytes > 3600000) {
-            this.Post(Map("type", "notice", "text", "截图太大（" Round(shot.bytes / 1048576, 1) " MB），请框选小一点的区域"))
+            this.Post(Map("type", "notice", "text", "图片太大（" Round(shot.bytes / 1048576, 1) " MB），请换小一点的区域或图片"))
             return
         }
         this.Post(Map("type", "image", "src", "data:image/png;base64," shot.b64))
         content := [Map("type", "image", "source", Map("type", "base64", "media_type", "image/png", "data", shot.b64))
             , Map("type", "text", "text", this._Rules() this.action.imagePrompt)]
-        this._Enqueue(content, "（截图翻译）")
+        this._Enqueue(content, shown)
     }
 
     _Enqueue(content, shown) {

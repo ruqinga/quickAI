@@ -181,33 +181,42 @@
     $('send').disabled = busy || files.some(f => f.reading);
     reportSize();
   }
-  async function addFiles(list) {
-    for (const file of list) {
-      const f = { name: file.name, reading: true };
-      files.push(f); renderFiles();
-      const r = await readDroppedFile(file);
+  // known：宿主已经给出的路径 / 清单 / 错误（从轮盘选中文件时）；拖入时向宿主查询
+  async function addFiles(list, known) {
+    const chips = list.map(file => ({ name: file.name, reading: true }));
+    files.push(...chips); renderFiles();
+    const info = known || await lookupPaths(list);
+    let images = 0;
+    for (const [i, file] of list.entries()) {
+      const f = chips[i], it = info[i] || {};
+      const r = it.listing ? { kind: 'text', text: it.listing, note: '' }
+        : it.error ? { kind: 'error', note: it.error } : await readDroppedFile(file);
       if (r.kind === 'image') {
-        files.splice(files.indexOf(f), 1);
+        if (files.includes(f)) files.splice(files.indexOf(f), 1);
         host.send('image', { b64: r.b64 });
-      } else Object.assign(f, r, { reading: false });
+        images++;
+      } else Object.assign(f, r, { name: file.name, path: it.path, short: it.short, reading: false });
       renderFiles();
     }
+    if (images > 1) add('', 'error').textContent = '一次只能带一张图片，保留了最后一张。';
     input.focus();
+    return images;
   }
-  let dragDepth = 0;
-  const hasFiles = e => [...(e.dataTransfer?.types || [])].includes('Files');
-  document.addEventListener('dragenter', e => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth++; $('drop').hidden = false; });
-  document.addEventListener('dragover', e => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
-  document.addEventListener('dragleave', e => { if (!hasFiles(e)) return; if (--dragDepth <= 0) { dragDepth = 0; $('drop').hidden = true; } });
-  document.addEventListener('drop', e => {
-    e.preventDefault(); dragDepth = 0; $('drop').hidden = true;
-    if (e.dataTransfer?.files?.length) addFiles([...e.dataTransfer.files]);
-  });
+  wireDrop($('drop'), list => addFiles(list));
 
-  function send() {
+  // 从轮盘选中的文件
+  async function receiveFiles(m) {
+    const list = m.files.map(x => new File([x.b64 ? Uint8Array.from(atob(x.b64), c => c.charCodeAt(0)) : ''], x.name));
+    const images = await addFiles(list, m.files);
+    for (let i = 0; images && !attachment && i < 60; i++) await new Promise(r => setTimeout(r, 50));
+    if (m.auto && (files.some(f => f.kind === 'text') || attachment)) send(m.auto, m.label);
+  }
+
+  // question / label：直接发送某个功能的提示词时，气泡里只显示功能名
+  function send(question, label) {
     const ready = files.filter(f => f.kind === 'text');
     if (files.some(f => f.reading)) return;
-    const typed = input.value.trim();
+    const typed = question || input.value.trim();
     const q = typed || (ready.length ? '请阅读这些文件，概括主要内容和要点。' : attachment ? '请分析这张截图。' : '');
     if (!q || busy) return;
     log.querySelector('.empty')?.remove();
@@ -219,13 +228,14 @@
       for (const f of ready) { const c = document.createElement('span'); c.className = 'chip'; c.innerHTML = '<span>📄</span><span class="n"></span>'; c.querySelector('.n').textContent = f.name; chips.appendChild(c); }
       u.appendChild(chips);
     }
-    u.appendChild(document.createTextNode(q));
+    u.appendChild(document.createTextNode(label || q));
     const payload = ready.length ? composeWithFiles(ready, typed) : q;
     files = []; renderFiles();
     attachment = ''; $('attachment').hidden = true; $('attachment').querySelector('img').removeAttribute('src');
     input.value = ''; autoGrow();
     wait();
-    host.send('send', { text: payload, shown: ready.length ? q + '\n📄 ' + ready.map(f => f.name).join('、') : q });
+    const shown = label || q;
+    host.send('send', { text: payload, shown: ready.length ? shown + '\n📄 ' + ready.map(f => f.name).join('、') : shown });
     window.refreshPanel?.();
   }
 
@@ -330,6 +340,9 @@
       showConversation(m);
     } else if (m.type === 'attachment') {
       attachment = m.src; $('attachment').hidden = false; $('attachment').querySelector('img').src = m.src; reportSize();
+    } else if (m.type === 'files') {
+      log.querySelector('.empty')?.remove();
+      receiveFiles(m);
     } else if (m.type === 'notice') {
       const n = add('', 'error'); n.textContent = m.text;
     } else if (m.type === 'focus') {
@@ -344,7 +357,7 @@
   $('snip').onclick = () => { if (!busy) host.send('snip'); };
   $('remove-image').onclick = () => { attachment = ''; $('attachment').hidden = true; $('attachment').querySelector('img').removeAttribute('src'); host.send('removeImage'); reportSize(); };
   document.addEventListener('keydown', e => { if (e.ctrlKey && e.shiftKey && e.code === 'KeyS') { e.preventDefault(); $('snip').click(); } });
-  $('send').onclick = send;
+  $('send').onclick = () => send();
   $('expand').onclick = () => { if (!busy) host.send('expand'); };
 </script>
 <script src="workspace.js"></script>

@@ -199,7 +199,7 @@ Main() {
     Check("回答完成后", "模型菜单恢复可用", WaitFor(() => Js(t, "engine.disabled") = "false", 5))
     n := t.app.sessions.Length
     Regen(t)
-    Check("翻译重新生成", "完成且没有残留的隐藏内容", WaitFor(() => t.app.sessions.Length > n && !t.busy && Count(t, ".regen") = 1 && !Count(t, "[hidden]")))
+    Check("翻译重新生成", "完成且没有残留的隐藏内容", WaitFor(() => t.app.sessions.Length > n && !t.busy && Count(t, ".regen") = 1 && !Count(t, "#log [hidden]")))
     Check("重新生成后的译文", "每句只有一份", Count(t, ".turn") = 2 && Count(t, ".tr") = 2 && t.memory.turns.Length = 2)
     Pick(t, "api:Bad")
     WaitFor(() => t.app.cfg.provider = "api:Bad")

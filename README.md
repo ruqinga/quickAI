@@ -83,6 +83,30 @@ CLI 路径（`ClaudePath` / `CodexPath`）留空时自动检测，顺序是：PA
 - 界面风格：Apple（取自 `style-preview.html` 的 01 方案）。结果/聊天窗口用 WebView2 渲染（Win11 自带运行库），页面在 `ui\`，改 `ui\base.css` 可调整配色字号
 - 安全设置：默认用 `--tools ""` 调用，Claude **没有任何工具**，不能读写文件，也不能执行命令
 
+## 选中文件和文件夹
+
+在资源管理器或桌面选中文件后打开菜单，处理不了这类内容的功能会变灰。
+
+| 功能 | 对文件做什么 |
+|---|---|
+| 聊天 | 打开对话挂上文件，等你提问；选中文件夹时只发送里面的名称和大小，不读文件 |
+| 翻译、总结等提示词功能 | 打开对话挂上文件，按该功能的提示词直接发送，之后可以追问 |
+| 命令插件 | 文件路径逐行从标准输入交给脚本（清单里要写 `Accepts=file`） |
+| 查词 | 不处理文件 |
+
+- 支持读取：文本、代码、PDF、Word、PowerPoint、Excel、图片（一次一张）。最多 10 个文件，单个不超过 20 MB
+- 发给 AI 的内容里带文件路径；用户目录写成 `~`
+- 模块清单里可以改默认值：`Accepts=text,file,folder`、`Extensions=pdf,docx`
+
+## 缩写替换
+
+托盘 →“缩写替换…”打开规则文件 `snippets.txt`（第一次由 `snippets.example.txt` 复制，不会被更新覆盖）。打出缩写立即换成预设文字，不经过 AI，保存规则后几秒生效。
+
+- 缩写以标点开头（`; : / , .`），区分大小写；支持 `{date}`、`{time}`、`{datetime}`、`{clipboard}`
+- 中文输入状态下不触发，切到英文再打
+- 多行或超过 60 字的内容用粘贴插入（逐键打换行在聊天软件里会直接发送），之后还原剪贴板
+- `ExcludeExe` 里的程序不触发；`Snippets=0` 整个关闭
+
 ## 工作窗口、置顶、历史记录
 
 - 打开：托盘 →“工作窗口”，或聊天小窗顶栏的“展开”（带着当前对话过去）
@@ -222,7 +246,7 @@ lib\ClaudeRunner.ahk     CLI 路径检测（直接查 PATH）与 Claude 报错�
 lib\Windows.ahk          WebView2 不可用时的备用原生窗口
 lib\Config.ahk, Json.ahk 配置读取、JSON 解析
 lib\WebView2\, Promise.ahk, ComVar.ahk   第三方：thqby/ahk2_lib（MIT）；WebView2Loader.dll 来自微软 NuGet 包
-tests\                   quickAI 测试。switchtest / workspacetest 先运行 python tests\api_mock.py 18765；updatetest 需联网；real* 调用真实 AI。结果写入同名 _result.txt
+tests\                   quickAI 测试。switchtest / workspacetest / batch2test 先运行 python tests\api_mock.py 18765；updatetest 需联网；real* 调用真实 AI。结果写入同名 _result.txt
 ```
 
 ## 引擎：本地 agent 与 API
@@ -287,6 +311,8 @@ Claude 与 Codex 可以直接看截图；其它命令行 agent 收到的是截�
 - 其它引擎先用 **Windows 自带的文字识别**（Windows.Media.Ocr，离线、约 0.3 秒）把截图转成文字再发送。识别语言是系统已安装的 OCR 语言（中文系统一般含中文和英文；缺少时在 设置 → 时间和语言 → 语言 里给对应语言装“光学字符识别”）。图表、照片等没有文字的截图需要能看图的引擎
 
 ## 拖入文件：基于文件讨论
+
+也可以把文件拖进翻译窗口（直接翻译其中的文字）。聊天和工作窗口里拖入的文件夹只发送名称清单。
 
 把文件拖进聊天窗口（可以一次拖多个），输入框上方会出现文件标签；然后提问，回答会基于文件内容。不输入问题直接发送 = 请 AI 概括文件。
 

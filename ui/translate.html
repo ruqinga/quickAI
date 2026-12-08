@@ -39,6 +39,9 @@
   .composer-bottom { display: flex; gap: 8px; align-items: center; color: var(--sub); font-size: 10.5px; }
   .composer-bottom .spacer { flex: 1; }
   .composer .btn { padding: 4px 13px; }
+  #drop { position: fixed; inset: 8px; z-index: 50; border: 2px dashed #007aff88; border-radius: 14px; background: #f5f9ffee;
+    display: flex; align-items: center; justify-content: center; font-weight: 600; color: var(--accent); pointer-events: none; }
+  #drop[hidden] { display: none; }
 </style>
 </head>
 <body>
@@ -47,6 +50,7 @@
     <span class="label" id="title">翻译</span>
     <span class="brand"><img src="logo.svg" alt="">quickAI</span>
   </div>
+  <div id="drop" hidden>松开鼠标，翻译文件里的文字</div>
   <div id="log" class="scroll selectable"></div>
   <div class="composer">
     <textarea id="input" placeholder="输入要翻译的句子…" aria-label="要翻译的文字"></textarea>
@@ -58,6 +62,7 @@
     </div>
   </div>
 <script src="common.js"></script>
+<script src="files.js"></script>
 <script>
   wireTopBar();
   let busyText = '翻译中…';
@@ -176,6 +181,22 @@
     input.style.height = Math.min(input.scrollHeight, 160) + 'px';
     reportSize();
   }
+
+  // 拖入文件：文字直接翻译，图片按截图处理
+  wireDrop($('drop'), async list => {
+    for (const file of list) {
+      const r = await readDroppedFile(file);
+      clearEmpty();
+      if (r.kind === 'image') host.send('image', { b64: r.b64 });
+      else if (r.kind === 'error') add('', 'notice').textContent = r.name + '：' + r.note;
+      else {
+        add('', 'user').textContent = '📄 ' + r.name;
+        if (r.note) add('', 'notice').textContent = r.note;
+        newSlot();
+        host.send('send', { text: r.text, shown: '📄 ' + r.name });
+      }
+    }
+  });
 
   host.on(m => {
     if (m.type === 'init') {

@@ -8,6 +8,12 @@ const host = {
   },
 };
 window.addEventListener('error', e => host.send('jserror', { message: e.message + ' @' + e.lineno }));
+// 不接收文件的页面：拖进来时什么都不做（默认行为会让窗口跳去打开那个文件）
+window.addEventListener('dragover', e => {
+  if (e.defaultPrevented || !e.dataTransfer?.types.includes('Files')) return;
+  e.preventDefault(); e.dataTransfer.dropEffect = 'none';
+});
+window.addEventListener('drop', e => e.preventDefault());
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 

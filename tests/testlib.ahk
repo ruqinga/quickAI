@@ -10,7 +10,16 @@ TestStart(file, title) {
     W("每行格式：结果 | 测试项 | 正确时应当")
 }
 
-W(s) => FileAppend(s "`n", TEST_OUT, "UTF-8")
+; 报告文件可能正被同步盘或查看器占用：重试，仍不行就丢掉这一行，不弹错误框
+W(s) {
+    loop 50 {
+        try {
+            FileAppend(s "`n", TEST_OUT, "UTF-8")
+            return
+        }
+        Sleep(100)
+    }
+}
 
 Check(name, expect, ok) {
     global TEST_FAILS, TEST_PASSES

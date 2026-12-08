@@ -17,6 +17,8 @@ CoordMode "Mouse", "Screen"
 #Include lib\Workspace.ahk
 #Include lib\Plugins.ahk
 #Include lib\ScreenSnip.ahk
+#Include lib\FileActions.ahk
+#Include lib\Snippets.ahk
 #Include lib\SlideMenu.ahk
 #Include lib\RadialMenu.ahk
 
@@ -68,6 +70,8 @@ class QuickAIApp {
         Classifier.file := A_ScriptDir "\classify.md"
         Classifier.example := A_ScriptDir "\classify.example.md"
         try History.Purge()
+        Snippets.file := A_ScriptDir "\snippets.txt"
+        Snippets.example := A_ScriptDir "\snippets.example.txt"
         this.cfg := ""
         this.claudePath := ""
         this.paused := false
@@ -106,6 +110,7 @@ class QuickAIApp {
         this.codexPath := DetectCodex(cfg.codexPathSetting)
         this.UpdateProviderMenu()
         this.ApplyHotkeys()
+        Snippets.Start(cfg.snippets, cfg.excludeExe)
         this.ApplyWarm()
         msg := "已启动（" EngineLabel(cfg.provider) "），加载了 " cfg.actions.Length " 个动作。长按右键即可使用。"
         problem := this.EngineProblem(cfg.provider)
@@ -222,7 +227,7 @@ class QuickAIApp {
             sm := RadialMenu(acts, x0, y0, mode)   ; 轮盘：按方向选择，中心圈 = 取消
         }
 
-        text := "", idx := 0, ih := ""
+        text := "", idx := 0, ih := "", paths := ""
         ; 出任何错都要关掉菜单，否则轮盘会一直停在屏幕上
         try {
             saved := ClipSave()
@@ -249,7 +254,10 @@ class QuickAIApp {
 
             loop {
                 if !clipDone {
-                    if DllCall("IsClipboardFormatAvailable", "UInt", 13) {   ; CF_UNICODETEXT
+                    if (paths := Files.FromClipboard()) {   ; 选中的是文件 / 文件夹
+                        clipDone := true
+                        sm.SetContext(0, "", paths)
+                    } else if DllCall("IsClipboardFormatAvailable", "UInt", 13) {   ; CF_UNICODETEXT
                         try text := A_Clipboard
                         clipDone := true
                         sm.SetContext(StrLen(Trim(text, " `t`r`n")), Trim(text, " `t`r`n"))
@@ -308,8 +316,10 @@ class QuickAIApp {
                 Sleep(12)
             }
             if !clipDone {   ; 松得比复制完成还快：最后再等一下
-                if ClipWait(Max(0.1, (deadline - A_TickCount) / 1000), 0)
-                    try text := A_Clipboard
+                if ClipWait(Max(0.1, (deadline - A_TickCount) / 1000), 0) {
+                    if !(paths := Files.FromClipboard())
+                        try text := A_Clipboard
+                }
                 if IsObject(saved)
                     ClipSet(saved)
                 saved := 0
@@ -323,10 +333,14 @@ class QuickAIApp {
             try sm.Destroy()
         }
         if idx
-            this.RunAction(acts[idx], text, x0, y0)
+            this.RunAction(acts[idx], text, x0, y0, paths)
     }
 
-    RunAction(a, text, mx, my) {
+    RunAction(a, text, mx, my, paths := "") {
+        if paths {
+            RunOnFiles(this, a, paths, mx, my)
+            return
+        }
         if (a.type = "dictionary") {
             if this.useWeb
                 WebDictionaryWindow.Open(text, mx, my)
@@ -567,6 +581,7 @@ class QuickAIApp {
         t.Delete()
         t.Add("工作窗口", (*) => this.ShowWorkspace())
         t.Add("设置…", (*) => this.ShowSettings())
+        t.Add("缩写替换…", (*) => (Snippets.EnsureFile(), Run('notepad.exe "' Snippets.file '"')))
         t.Add()
         this.engineMenu := Menu()
         t.Add("引擎", this.engineMenu)
