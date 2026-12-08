@@ -1,22 +1,29 @@
 ; 设置窗口（WebView2，页面在 ui\settings.html）：引擎（本地 agent / API）、触发方式、通用选项
 #Include Update.ahk
+#Include SettingsPages.ahk
 
 class SettingsWindow extends WebWindow {
     static current := ""
 
-    static Open(app) {
+    ; page：打开后显示哪一页（"" = 设置，"plugins"，"library"）
+    static Open(app, page := "") {
         w := SettingsWindow.current
         if (w && w.gui) {
             try WinActivate("ahk_id " w.gui.Hwnd)
-            return
+            w.ShowPage(page)
+            return w
         }
         MouseGetPos(&mx, &my)
-        SettingsWindow.current := SettingsWindow(app, mx, my)
+        w := SettingsWindow.current := SettingsWindow(app, mx, my)
+        w.ShowPage(page)
+        return w
     }
+
+    ShowPage(page) => this.Post(Map("type", "page", "page", page = "" ? "settings" : page))
 
     __New(app, mx, my) {
         this.app := app
-        super.__New("settings.html", 640, 680, mx, my, "quickAI 设置")
+        super.__New("settings.html", 820, 680, mx, my, "quickAI 设置")
         this.Post(this._InitData())
     }
 
@@ -34,7 +41,7 @@ class SettingsWindow extends WebWindow {
                 , "ClaudePath", c.claudePathSetting, "ExtraArgs", c.extraArgs, "Warm", c.warm
                 , "CodexPath", c.codexPathSetting, "CodexModel", c.codexModel, "CodexWarm", c.codexWarm
                 , "LongPressMs", c.longPressMs, "EnableLongPress", c.enableLongPress, "EnableCtrlRButton", c.enableCtrlRButton
-                , "KeyHotkey", c.keyHotkey, "MenuStyle", c.menuStyle, "TimeoutSec", c.timeoutSec)
+                , "KeyHotkey", c.keyHotkey, "MenuStyle", c.menuStyle, "TimeoutSec", c.timeoutSec, "Debug", c.debug)
             , "agents", agents, "apis", apis, "agentPaths", resolved
             , "envKeys", EnvApiKeyNames()
             , "startup", this.app.StartupEnabled() ? 1 : 0
@@ -103,14 +110,20 @@ class SettingsWindow extends WebWindow {
                     Run(url)
             case "openConfig":
                 Run('notepad.exe "' this.app.configPath '"')
-            case "openModules":
-                Run('explorer.exe "' A_ScriptDir '\modules"')
+            case "debug":
+                this.app.ToggleDebug()
+            case "reload":
+                this.app.LoadConfig(true)
+            case "readme":
+                Run('notepad.exe "' A_ScriptDir '\README.md"')
             case "checkUpdate":
                 Update.Check(r => this.gui ? this.Post(Map("type", "update", "state", r.state, "text", r.text)) : 0)
             case "openUpdatePage":
                 Run(Update.pageUrl)
             case "save":
                 this._Save(m["values"], m["agents"], m["apis"], m.Get("startup", 0))
+            default:
+                SettingsPages.OnMessage(this, m)
         }
     }
 

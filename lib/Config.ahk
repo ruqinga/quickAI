@@ -80,8 +80,12 @@ class AppConfig {
         loop files cfgDir "\modules\*", "D"
             if FileExist(A_LoopFileFullPath "\module.ini")
                 dirs.Push(A_LoopFileFullPath)
-        for d in AppConfig.SortStrings(dirs)
-            this.actions.Push(AppConfig.LoadModule(d))
+        off := "," StrReplace(get("DisabledPlugins", ""), " ") ","   ; 插件页里停用的
+        for d in AppConfig.SortStrings(dirs) {
+            SplitPath(d, &folder)
+            if !InStr(off, "," StrReplace(folder, " ") ",")
+                this.actions.Push(AppConfig.LoadModule(d))
+        }
         ; 兼容旧写法：actions.ini 里的 [ActionN] 节
         for name in order {
             if RegExMatch(name, "i)^Action")

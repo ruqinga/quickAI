@@ -10,7 +10,33 @@
   .top .label, .btn, button, input, select { font-size: 13px; }
   .top .brand, .top .dots i { font-size: 11.5px; }
   .top { background: var(--panel); }
-  main { flex: 1; min-height: 0; padding: 18px 22px 8px; }
+  main, .page { flex: 1; min-height: 0; min-width: 0; padding: 18px 22px 8px; }
+  .frame { flex: 1; min-height: 0; display: flex; }
+  .col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  nav { flex: none; width: 128px; padding: 14px 10px; border-right: 1px solid var(--line); background: var(--panel); }
+  nav button { display: block; width: 100%; text-align: left; border: 0; background: none; border-radius: 8px; padding: 7px 12px; margin-bottom: 2px; color: var(--ink); }
+  nav button:hover { background: var(--soft); }
+  nav button.on { background: #e8f2ff; color: var(--accent); font-weight: 650; }
+  /* 插件页、资料库页 */
+  .sec-head.bar { display: flex; align-items: center; gap: 8px; }
+  .sec-head.bar > div { flex: 1; min-width: 0; word-break: break-all; }
+  .page .sub { margin-top: 18px; }
+  .page .btn { flex: none; }
+  .tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 5px; background: var(--soft); color: var(--sub); font-size: 11.5px; line-height: 17px; }
+  .tag.state.on { background: #e6f5ec; color: #23804f; }
+  .row .name small.mono { font-family: "Cascadia Code", Consolas, monospace; word-break: break-all; }
+  .page input[type=text] { width: 100%; margin-bottom: 10px; }
+  button.row.item { width: 100%; border: 0; background: none; text-align: left; gap: 2px; color: var(--ink); }
+  button.row.item + button.row.item { border-top: 1px solid #eeeff2; }
+  button.row.item:hover { background: #f6f9ff; }
+  button.row.item small, .tags, .when { color: var(--sub); font-size: 11.5px; }
+  .note-bar { display: flex; gap: 8px; }
+  .note-bar .spacer { flex: 1; }
+  .page h3 { margin: 14px 2px 2px; font-size: 16px; }
+  .tags { margin: 0 2px 10px; }
+  .group.pad, .pre { white-space: pre-wrap; word-break: break-word; user-select: text; }
+  .group.pad { padding: 11px 16px; }
+  .empty { color: var(--sub); padding: 24px 4px; }
 
   /* 1 级：分区 */
   .sec + .sec { margin-top: 30px; padding-top: 22px; border-top: 1px solid #e4e5e9; }
@@ -126,6 +152,9 @@
     <span class="brand"><img src="logo.svg" alt="">quickAI</span>
   </div>
 
+  <div class="frame">
+  <nav id="nav"></nav>
+  <div class="col" id="col">
   <main id="main" class="scroll">
     <section class="sec">
       <div class="sec-head"><h2>AI 引擎</h2><p>由谁来回答。点卡片查看和修改，可以添加多个</p></div>
@@ -179,8 +208,13 @@
         <label class="switch"><input type="checkbox" id="startup"><i></i></label>
       </div>
       <div class="row">
-        <div class="name">功能模块<small>每个功能是 modules 下的一个文件夹（提示词在 prompt.md）</small></div>
-        <button class="btn" id="open-modules">打开文件夹</button>
+        <div class="name">调试模式<small>记录轮盘读到了什么，排查问题时才开。立即生效</small></div>
+        <label class="switch"><input type="checkbox" id="debug"><i></i></label>
+      </div>
+      <div class="row">
+        <div class="name">配置与说明</div>
+        <button class="btn" id="reload">重新加载配置</button>
+        <button class="btn" id="readme">打开说明</button>
       </div>
       <div class="row">
         <div class="name">版本 <span id="version"></span><small id="update-text" aria-live="polite">检查 GitHub 上是否有新版本</small></div>
@@ -198,6 +232,8 @@
     <button class="btn" id="cancel">取消</button>
     <button class="btn primary" id="save">保存</button>
   </footer>
+  </div>
+  </div>
 
 <!-- 固定字段：Claude / Codex 的详情（渲染时移进 #panel） -->
 <template id="tpl-claude">
@@ -236,6 +272,39 @@
 
 <script src="common.js"></script>
 <script>
+  // ---------- 左侧页面：“设置”是本页内容，其它页由各自的脚本用 addPage 加进来 ----------
+  const pages = new Map();
+  function addNav(id, label, element, onShow) {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.dataset.page = id;
+    b.onclick = () => window.showPage(id);
+    document.getElementById('nav').append(b);
+    pages.set(id, { element, button: b, onShow });
+  }
+  window.addPage = (id, label, onShow) => {
+    const s = document.createElement('section');
+    s.className = 'page scroll';
+    s.hidden = true;
+    document.getElementById('col').append(s);
+    addNav(id, label, s, onShow);
+    return s;
+  };
+  window.showPage = id => {
+    if (!pages.has(id)) id = 'settings';
+    for (const [key, p] of pages) {
+      p.element.hidden = key !== id;
+      p.button.classList.toggle('on', key === id);
+    }
+    document.querySelector('footer').hidden = id !== 'settings';
+    pages.get(id).onShow?.();
+  };
+  addNav('settings', '设置', document.getElementById('main'));
+  window.showPage('settings');
+</script>
+<script src="plugins-page.js"></script>
+<script src="library-page.js"></script>
+<script>
   wireTopBar();
   const main = $('main'), panel = $('panel');
   const S = { cfg: {}, agents: [], apis: [], agentPaths: [], envKeys: new Set(), detect: {}, provider: 'claude', sel: { kind: 'claude', idx: 0 } };
@@ -267,7 +336,7 @@
   const presetFor = a => API_PRESETS.find(p => p.baseUrl && a.baseUrl && a.baseUrl.replace(/\/+$/, '') === p.baseUrl);
 
   function reportSize() {
-    requestAnimationFrame(() => host.send('size', { h: Math.ceil(window.innerHeight - main.clientHeight + main.scrollHeight) }));
+    requestAnimationFrame(() => { if (!main.hidden) host.send('size', { h: Math.max(640, Math.ceil(window.innerHeight - main.clientHeight + main.scrollHeight)) }); });
   }
 
   function engineOk(kind, idx) {
@@ -554,7 +623,9 @@
   function setSeg(v) { document.querySelectorAll('#MenuStyle button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); }
   document.querySelectorAll('#MenuStyle button').forEach(b => b.onclick = () => setSeg(b.dataset.v));
   $('open-config').onclick = () => host.send('openConfig');
-  $('open-modules').onclick = () => host.send('openModules');
+  $('debug').onchange = () => host.send('debug');
+  $('reload').onclick = () => host.send('reload');
+  $('readme').onclick = () => host.send('readme');
   $('cancel').onclick = () => host.send('close');
   $('check-update').onclick = () => {
     $('check-update').disabled = true; $('open-update').hidden = true;
@@ -587,11 +658,14 @@
       for (const id of ['LongPressMs', 'TimeoutSec']) $(id).value = m.cfg[id] ?? '';
       for (const id of ['EnableLongPress', 'EnableCtrlRButton']) $(id).checked = !!+m.cfg[id];
       $('startup').checked = !!m.startup;
+      $('debug').checked = !!+m.cfg.Debug;
       keyHotkey = m.cfg.KeyHotkey || ''; showHotkey();
       setSeg(m.cfg.MenuStyle === 'list' ? 'list' : 'wheel');
       $('open-config').title = m.configPath;
       $('version').textContent = m.version;
       renderCards(); renderPanel();
+    } else if (m.type === 'page') {
+      window.showPage(m.page);
     } else if (m.type === 'update') {
       $('check-update').disabled = false;
       $('update-text').textContent = m.text;

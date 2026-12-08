@@ -2,11 +2,14 @@
 ;   Store.ahk    文件格式和读写      Search.ahk  本机查找
 ;   Organize.ahk 收进来时的归类合并  Recall.ahk  提问时调取
 ;   Confirm.ahk  要改旧记录时和用户的对话
+;   Browse.ahk   设置窗口里的“资料库”页
 #Include ..\mosaic\mosaic.ahk
 #Include Store.ahk
 #Include Search.ahk
 #Include Organize.ahk
 #Include Confirm.ahk
+#Include ..\..\lib\SettingsPages.ahk
+#Include Browse.ahk
 #Include Recall.ahk
 
 class LibraryFeature {

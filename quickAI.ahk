@@ -20,12 +20,11 @@ CoordMode "Mouse", "Screen"
 #Include lib\FileActions.ahk
 #Include lib\Snippets.ahk
 #Include features\library\library.ahk
+#Include features\plugins\plugins.ahk
 #Include lib\SlideMenu.ahk
 #Include lib\RadialMenu.ahk
 
 global APP_NAME := "quickAI"
-global DEBUG_ITEM := "调试模式（记录轮盘读到了什么）"
-global WARM_ITEM := "预热加速（当前本地 agent 常驻后台，更快）"
 global DATA_DIR := EnvGet("LOCALAPPDATA") "\quickAI"
 EnablePerMonitorDpi()   ; 必须在创建任何窗口之前
 ; 独立的任务栏分组（不和其它 AutoHotkey 脚本合在一起，任务栏显示 quickAI 图标）
@@ -124,14 +123,8 @@ class QuickAIApp {
             return
         }
         this.cfg := cfg
-        if cfg.debug {
-            try A_TrayMenu.Check(DEBUG_ITEM)
-        } else {
-            try A_TrayMenu.Uncheck(DEBUG_ITEM)
-        }
         this.claudePath := DetectClaude(cfg.claudePathSetting)
         this.codexPath := DetectCodex(cfg.codexPathSetting)
-        this.UpdateProviderMenu()
         this.ApplyHotkeys()
         Snippets.Start(cfg.snippets, cfg.excludeExe)
         LibraryFeature.Apply(this, cfg.general, DATA_DIR)
@@ -139,7 +132,7 @@ class QuickAIApp {
         msg := "已启动（" EngineLabel(cfg.provider) "），加载了 " cfg.actions.Length " 个动作。长按右键即可使用。"
         problem := this.EngineProblem(cfg.provider)
         if (problem != "")
-            msg .= "`n⚠ " problem "，请在托盘 →“设置…”里填写。"
+            msg .= "`n⚠ " problem "，请在托盘 →“设置”里填写。"
         A_IconTip := APP_NAME " · " EngineLabel(cfg.provider) "`n" (this.paused ? "已暂停" : "长按右键 " cfg.longPressMs "ms 打开菜单")
         if (notify || problem != "")
             TrayTip(msg, APP_NAME)
@@ -515,43 +508,6 @@ class QuickAIApp {
         return list
     }
 
-    ; 托盘“引擎”子菜单：本地 agent 一组、API 一组，当前引擎打勾
-    UpdateProviderMenu() {
-        m := this.engineMenu
-        m.Delete()
-        prevApi := false
-        for id in this.AllEngines() {
-            isApi := SubStr(id, 1, 4) = "api:"
-            if (isApi && !prevApi)
-                m.Add()
-            prevApi := isApi
-            label := EngineLabel(id) (isApi ? "（API）" : "（本地）")
-            m.Add(label, ObjBindMethod(this, "OnProviderMenu", id))
-            if (this.cfg.provider = id)
-                m.Check(label)
-        }
-        m.Add()
-        m.Add("添加或修改引擎…", (*) => this.ShowSettings())
-    }
-
-    OnProviderMenu(engine, *) => this.SetProvider(engine)
-
-    SetProvider(engine) {
-        problem := this.EngineProblem(engine)
-        if (problem != "") {
-            TrayTip(problem "，请先在设置里填写。", APP_NAME)
-            this.ShowSettings()
-            return
-        }
-        try this.WriteConfig(Map("Provider", engine))
-        catch as e {
-            MsgBox("无法保存设置：" e.Message, APP_NAME)
-            return
-        }
-        this.LoadConfig(false)
-        TrayTip("已切换到 " EngineLabel(engine) "，新窗口生效。", APP_NAME)
-    }
-
     ; 把 [General] 里的若干键写回配置文件（保留注释与其它内容；没有的键加在 [General] 下面）
     ; agents / apis 给出时，同时重写所有 [Agent.*] / [Api.*] 节
     WriteConfig(values, agents := "", apis := "") {
@@ -582,12 +538,12 @@ class QuickAIApp {
         WorkspaceWindow.Open(this)
     }
 
-    ShowSettings() {
+    ShowSettings(page := "") {
         if !this.useWeb {
             Run('notepad.exe "' this.configPath '"')
             return
         }
-        SettingsWindow.Open(this)
+        SettingsWindow.Open(this, page)
     }
 
     ArgsFor(a) => Trim(this.cfg.extraArgs " " a.args)
@@ -599,58 +555,21 @@ class QuickAIApp {
     ApplyWarm() {
         w := this.WarmOf()
         WarmPool.Configure(w = 1 && !this.paused, this.WarmKey(), this.WarmFactory(), this.cfg.warmRecycleMin)
-        try {
-            (w = 1) ? A_TrayMenu.Check(WARM_ITEM) : A_TrayMenu.Uncheck(WARM_ITEM)
-            (w = -1) ? A_TrayMenu.Disable(WARM_ITEM) : A_TrayMenu.Enable(WARM_ITEM)
-        }
     }
 
-    ToggleWarm() {
-        w := this.WarmOf()
-        if (w = -1)
-            return
-        on := !w, p := this.cfg.provider, name := EngineLabel(p)
-        try {
-            if (p = "claude")
-                this.WriteConfig(Map("Warm", on ? 1 : 0))   ; 同步写回 actions.ini
-            else if (p = "codex")
-                this.WriteConfig(Map("CodexWarm", on ? 1 : 0))
-            else {
-                this.cfg.Engine(p).warm := on ? 1 : 0
-                this.WriteConfig(Map(), this.cfg.agents, this.cfg.apis)
-            }
-        } catch as e {
-            MsgBox("无法保存设置：" e.Message, APP_NAME)
-            return
-        }
-        this.LoadConfig(false)
-        TrayTip(on ? "已开启 " name " 的预热加速：后台常驻一个已启动好的进程，调用更快" : "已关闭 " name " 的预热加速：每次调用时再启动", APP_NAME)
-    }
-
+    ; 右键菜单只留常用项；其余在设置窗口里
     SetupTray() {
         t := A_TrayMenu
         t.Delete()
         t.Add("工作窗口", (*) => this.ShowWorkspace())
-        t.Add("打开资料库", (*) => LibraryFeature.OpenFolder())
-        t.Add("设置…", (*) => this.ShowSettings())
-        t.Add("缩写替换…", (*) => (Snippets.EnsureFile(), Run('notepad.exe "' Snippets.file '"')))
+        t.Add("资料库", (*) => this.ShowSettings("library"))
+        t.Add("插件", (*) => this.ShowSettings("plugins"))
+        t.Add("设置", (*) => this.ShowSettings())
         t.Add()
-        this.engineMenu := Menu()
-        t.Add("引擎", this.engineMenu)
-        t.Add()
-        t.Add("重新加载配置", (*) => this.LoadConfig(true))
-        t.Add("打开配置文件", (*) => Run('notepad.exe "' this.configPath '"'))
         t.Add("暂停/启用", (*) => this.TogglePause())
-        t.Add(WARM_ITEM, (*) => this.ToggleWarm())
-        t.Add("开机自启", (*) => this.ToggleStartup())
-        t.Add(DEBUG_ITEM, (*) => this.ToggleDebug())
-        if this.StartupEnabled()
-            t.Check("开机自启")
-        t.Add("打开说明", (*) => Run('notepad.exe "' A_ScriptDir '\README.md"'))
-        t.Add("检查更新…", (*) => this.CheckUpdate())
-        t.Add()
+        t.Add("重启", (*) => Reload())
         t.Add("退出", (*) => ExitApp())
-        t.Default := "设置…"
+        t.Default := "设置"
     }
 
     ToggleDebug() {
@@ -721,11 +640,9 @@ class QuickAIApp {
     ToggleStartup() {
         if this.StartupEnabled() {
             FileDelete(this.startupLink)
-            A_TrayMenu.Uncheck("开机自启")
             TrayTip("已取消开机自启", APP_NAME)
         } else {
             this.WriteShortcut(this.startupLink)
-            A_TrayMenu.Check("开机自启")
             TrayTip("已设置开机自启", APP_NAME)
         }
     }

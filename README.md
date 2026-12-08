@@ -41,7 +41,7 @@ Start-Process $ahk "`"<目标文件夹>\quickAI.ahk`""
 ```
 
 6. 验证：托盘出现 quickAI 图标并弹出“已启动（引擎名）”通知。在任意文本里选中一句英文，按 **Ctrl+Alt+Q** → 按 **1**（翻译），应弹出译文窗口。
-7. 可选：托盘图标右键 → 勾选“开机自启”。
+7. 可选：设置 → 通用 → 打开“开机自启”。
 
 不要把 `actions.ini` 提交到 git：里面可能有 API Key（已在 `.gitignore` 中）。
 
@@ -54,7 +54,7 @@ Start-Process $ahk "`"<目标文件夹>\quickAI.ahk`""
 3. 第一次双击 `quickAI.ahk` 启动，托盘里出现 quickAI 图标。首次运行会自动：
    - 从 `actions.example.ini` 复制出个人配置 `actions.ini`（已在 `.gitignore` 里，不会提交）
    - 在文件夹里生成 `quickAI.lnk`（带 quickAI 图标的快捷方式，以后双击它启动即可）
-4. 开机自启：托盘图标右键 → 勾选“开机自启”（会在 `shell:startup` 里建一个快捷方式）
+4. 开机自启：设置 → 通用 → 打开“开机自启”（会在 `shell:startup` 里建一个快捷方式）
 
 **移动文件夹后**：手动双击一次 `quickAI.ahk`，程序会把开机自启快捷方式和 `quickAI.lnk` 改成新位置。快捷方式只能存绝对路径，所以移动后需要这样启动一次。
 
@@ -78,8 +78,8 @@ CLI 路径（`ClaudePath` / `CodexPath`）留空时自动检测，顺序是：PA
 
 - 等待结果期间可以继续用电脑，也可以同时开多个窗口
 - 关闭窗口时，正在进行的调用会被终止
-- 托盘菜单：工作窗口 / 重新加载配置 / 打开配置文件 / 暂停/启用 / 开机自启 / 检查更新 / 退出
-- 检查更新（托盘菜单或设置 → 通用）：比较本地 `VERSION` 与 GitHub `main` 分支上的 `VERSION`，有新版时打开项目页面。不会自动下载或覆盖文件：用 git 安装的运行 `git pull`，否则重新下载。发布新版时要把 `VERSION` 的数字调大
+- 托盘右键：工作窗口 / 资料库 / 插件 / 设置 / 暂停/启用 / 重启 / 退出。后三页是同一个窗口，左侧切换
+- 检查更新（设置 → 通用）：比较本地 `VERSION` 与 GitHub `main` 分支上的 `VERSION`，有新版时打开项目页面。不会自动下载或覆盖文件：用 git 安装的运行 `git pull`，否则重新下载。发布新版时要把 `VERSION` 的数字调大
 - 界面风格：Apple（取自 `style-preview.html` 的 01 方案）。结果/聊天窗口用 WebView2 渲染（Win11 自带运行库），页面在 `ui\`，改 `ui\base.css` 可调整配色字号
 - 安全设置：默认用 `--tools ""` 调用，Claude **没有任何工具**，不能读写文件，也不能执行命令
 
@@ -97,7 +97,7 @@ CLI 路径（`ClaudePath` / `CodexPath`）留空时自动检测，顺序是：PA
 
 **用**：聊天窗口和工作窗口勾着“资料库”时，提问前在本机查相关记录，最多带 5 条给 AI，问题下面列出参考了哪些，点标题打开。带上的记录不写进对话历史（AI 回答里引用的内容除外）。
 
-**格式**：一条记录一个 Markdown 文件，带 `tags`、`[[链接]]`。托盘 →“打开资料库”查看；用 Obsidian 打开该文件夹可看图谱，也可以直接改文件。
+**格式**：一条记录一个 Markdown 文件，带 `tags`、`[[链接]]`。托盘 →“资料库”在界面里查看、搜索、删除，也能打开文件夹；用 Obsidian 打开该文件夹可看图谱，也可以直接改文件。
 
 - 资料库只存文字。截图由当前 AI 读出文字（看不了图的模型用 Windows 本机识别），**默认不留图**；读不出文字就不记录
 - 想留图：`LibraryImageDir=` 填一个文件夹，打码后的图存到那里，记录里放链接（相对路径按资料库文件夹算）
@@ -123,7 +123,7 @@ CLI 路径（`ClaudePath` / `CodexPath`）留空时自动检测，顺序是：PA
 
 ## 缩写替换
 
-托盘 →“缩写替换…”打开规则文件 `snippets.txt`（第一次由 `snippets.example.txt` 复制，不会被更新覆盖）。打出缩写立即换成预设文字，不经过 AI，保存规则后几秒生效。
+插件页 →“缩写替换”→“编辑规则”打开规则文件 `snippets.txt`（第一次由 `snippets.example.txt` 复制，不会被更新覆盖）。打出缩写立即换成预设文字，不经过 AI，保存规则后几秒生效。
 
 - 缩写以标点开头（`; : / , .`），区分大小写；支持 `{date}`、`{time}`、`{datetime}`、`{clipboard}`
 - 中文输入状态下不触发，切到英文再打
@@ -132,7 +132,7 @@ CLI 路径（`ClaudePath` / `CodexPath`）留空时自动检测，顺序是：PA
 
 ### 调试模式
 
-轮盘读不到选中内容时，在托盘右键勾选“调试模式”（或 `actions.ini` 写 `Debug=1`），再操作一次，查看 `%LOCALAPPDATA%\quickAI\menu.log`：来源程序、读到的类型和扩展名、选了哪个功能。不记文字、文件名和路径。默认关闭。
+轮盘读不到选中内容时，在设置 → 通用里打开“调试模式”（或 `actions.ini` 写 `Debug=1`），再操作一次，查看 `%LOCALAPPDATA%\quickAI\menu.log`：来源程序、读到的类型和扩展名、选了哪个功能。不记文字、文件名和路径。默认关闭。
 
 ## 工作窗口、置顶、历史记录
 
@@ -151,7 +151,7 @@ CLI 路径（`ClaudePath` / `CodexPath`）留空时自动检测，顺序是：PA
   - Claude 实测（英文邮件翻译）：首字约 1~2 秒、完成约 3 秒；关闭预热时首字约 4~6 秒、完成约 6~8 秒；代价是后台多占约 200 MB 内存
   - Codex：提前连好 app-server 并建好对话
   - 命令行 agent：提前把命令启动好、停在等待读取提示词的状态；每轮结束后再提前启动下一个。命令里用了 `{file}` 时不能预热
-  - 开关：设置窗口里各引擎的“预热加速”，或托盘图标右键 → **“预热加速”**（切换当前引擎的开关，同步写回 `actions.ini` 的 `Warm=` / `CodexWarm=` / `[Agent.名称]` 的 `Warm=`）
+  - 开关：设置窗口里各引擎的“预热加速”（写回 `actions.ini` 的 `Warm=` / `CodexWarm=` / `[Agent.名称]` 的 `Warm=`）
 - 聊天窗口整个对话共用一个进程，第二轮起每次回复都很快
 
 ## 笔记本 / 触控板怎么用
@@ -174,7 +174,7 @@ modules\
   02-chat\        module.ini · prompt.md（第一条消息模板）
 ```
 
-新增功能：复制一个模块文件夹、改文件夹名，修改 `module.ini` 和 `prompt.md`，然后托盘 →“重新加载配置”。`prompt.md` 可以多行、可以用 Markdown。示例 `modules\03-polish\module.ini`：
+新增功能：复制一个模块文件夹、改文件夹名，修改 `module.ini` 和 `prompt.md`，然后设置 → 通用 →“重新加载配置”。`prompt.md` 可以多行、可以用 Markdown。示例 `modules\03-polish\module.ini`：
 
 ```ini
 Name=润色英文邮件
@@ -192,6 +192,16 @@ BusyText=润色中…
 - `Args=` 可以给单个动作加额外参数，例如 `Args=--model opus`
 - `Icon=` / `Desc=`：菜单里的图标（一个字符）和一行说明；`ResultLabel=` / `CopyLabel=`：结果窗口里的标题与复制按钮文字
 
+### 插件页
+
+托盘 →“插件”。分三组：
+
+- **功能**：资料库、缩写替换。开关立即生效
+- **已安装 · 轮盘项目**：`modules\` 里的每个文件夹。可停用（记在 `actions.ini` 的 `DisabledPlugins=`）；非内置的可卸载（移到回收站）
+- **未安装**：`examples\` 里的示例。“从文件夹安装…”可装别处的插件
+
+没有在线插件市场。装进来的命令插件第一次运行前仍会先问你。
+
 ### 命令插件
 
 不经过 AI，运行任意语言的脚本。`module.ini` 里写：
@@ -205,7 +215,7 @@ Command=python "{dir}\run.py"
 
 - 选中文字（UTF-8）从标准输入传入，标准输出显示在结果窗口；`{dir}` 换成插件文件夹
 - 第一次运行前会弹窗显示完整命令并征得同意（记在 `%LOCALAPPDATA%\quickAI\allowed-plugins.txt`）。命令行改了会重新询问；脚本文件内容的改动不会触发询问，所以只装信任的插件
-- 示例：把 `examples\04-word-count` 复制到 `modules\` 下，然后“重新加载配置”
+- 示例在 `examples\`（字数统计、合并换行），在插件页点“安装”
 
 索引插件接口尚未实现。
 
@@ -242,7 +252,7 @@ Command=python "{dir}\run.py"
 
 ## 卸载
 
-1. 托盘图标右键 → 取消勾选“开机自启”，然后点“退出”
+1. 设置里关掉“开机自启”，然后托盘右键“退出”
    （也可以直接删除 `shell:startup` 文件夹里的 `quickAI.lnk`：按 Win+R，输入 `shell:startup` 回车）
 2. 删除本文件夹，以及 `%LOCALAPPDATA%\quickAI`（临时文件、对话工作目录、WebView2 缓存 `webview` / `webview-net`、error.log）
 3. 如果不再需要 AutoHotkey：`winget uninstall AutoHotkey.AutoHotkey`
@@ -273,12 +283,12 @@ lib\ClaudeRunner.ahk     CLI 路径检测（直接查 PATH）与 Claude 报错�
 lib\Windows.ahk          WebView2 不可用时的备用原生窗口
 lib\Config.ahk, Json.ahk 配置读取、JSON 解析
 lib\WebView2\, Promise.ahk, ComVar.ahk   第三方：thqby/ahk2_lib（MIT）；WebView2Loader.dll 来自微软 NuGet 包
-tests\                   quickAI 测试。switchtest / workspacetest / batch2test / librarytest 先运行 python tests\api_mock.py 18765；updatetest 需联网；real* 调用真实 AI。结果写入同名 _result.txt
+tests\                   quickAI 测试。switchtest / workspacetest / batch2test / librarytest 先运行 python tests\api_mock.py 18765；updatetest 需联网；paneltest（插件页、资料库页）直接运行；real* 调用真实 AI。结果写入同名 _result.txt
 ```
 
 ## 引擎：本地 agent 与 API
 
-托盘右键 →“引擎”子菜单可以直接切换；双击托盘图标（或右键 →“设置…”）可以添加、修改、删除引擎。托盘切换只影响新打开的窗口。
+功能窗口里可以直接切换模型；双击托盘图标（或右键 →“设置”）可以添加、修改、删除引擎和指定当前引擎。
 
 ### 在窗口里切换
 
@@ -322,7 +332,7 @@ Claude 与 Codex 可以直接看截图；其它命令行 agent 收到的是截�
 
 ## 设置窗口
 
-双击托盘图标，或右键 →“设置…”打开：
+双击托盘图标，或右键 →“设置”打开：
 
 - **AI 引擎**：上面一行是本地 agent，下面一行是 API。卡片右上角圆点：绿 = 可用，橙 = 缺少程序或 Key；蓝框和“当前”标记 = 当前引擎。点卡片在下方查看和修改，点“设为当前引擎”切换
 - **触发方式**：长按右键开关与时长、Ctrl+右键、键盘快捷键（点输入框后直接按组合键录入）、轮盘 / 列表
@@ -375,12 +385,13 @@ Chat with AI 的标题会显示当前引擎。点“✂ 截图”或按 Ctrl+Shi
 | --- | --- |
 | `features/library/` | 资料库：`Store` 文件格式、`Search` 查找、`Organize` 归类合并、`Recall` 聊天时调取、`library.ahk` 入口 |
 | `features/mosaic/` | 截图打码 |
+| `features/plugins/` | 插件页 |
 | `lib/` | 公共部分：窗口、AI 引擎、配置、历史等 |
 | `ui/` | 页面；功能自己的页面脚本单独成文件（如 `library-chat.js`） |
 | `modules/` | 轮盘上的项目 |
 
 - 新功能放 `features/<名字>/`，自己读 `actions.ini` 里的设置（`cfg.general`）
-- 要接进聊天窗口，用 `lib/ChatPlugins.ahk` 的扩展点；不要把功能代码写进窗口类
+- 要接进聊天窗口用 `lib/ChatPlugins.ahk`，要在设置窗口加一页用 `lib/SettingsPages.ahk`；不要把功能代码写进窗口类
 - `lib/` 里的代码不引用 `features/`
 - 较早的功能（翻译、词典、缩写、文件）还在 `lib/` 里，改到时再拆出来
 
