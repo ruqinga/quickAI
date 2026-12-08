@@ -58,6 +58,7 @@ class AppConfig {
         this.clipWaitSec := get("ClipWaitSec", 1) + 0
         this.extraArgs := get("ExtraArgs", '--tools "" --safe-mode --model sonnet')
         this.fontSize := Integer(get("FontSize", 10))
+        this.claudeModels := get("ClaudeModels", "sonnet,opus,haiku")   ; 窗口里 Claude 可选的模型
         this.menuStyle := StrLower(get("MenuStyle", "wheel"))
         this.warm := Integer(get("Warm", 1))
         this.warmRecycleMin := Integer(get("WarmRecycleMin", 30))

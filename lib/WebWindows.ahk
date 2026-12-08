@@ -1,6 +1,7 @@
 ﻿; 基于 WebView2 的 Apple 风格窗口：无标题栏、Win11 圆角 + 系统阴影，界面在 ui\*.html
 #Include WebView2\WebView2.ahk
 #Include ClaudeStream.ahk
+#Include EngineSwitch.ahk
 
 ; ---------- 每显示器 DPI ----------
 ; 让本线程创建的窗口按“每显示器 DPI（v2）”工作：坐标、尺寸都是真实像素，
@@ -278,15 +279,16 @@ class Frameless {
 
 ; ---------- 单次动作结果窗口 ----------
 ; 每次调用用一个独立的 claude 会话（优先取预热好的待命进程），边生成边显示
-class WebResultWindow extends WebWindow {
+class WebResultWindow extends WebAiWindow {
     __New(app, action, text, mx, my) {
         app := app.Snapshot()
         this.app := app, this.action := action, this.text := text
         this.sess := ""
         super.__New("result.html", WebWindow.WIDTH, WebWindow.START_H, mx, my, action.title)
-        this.Post(Map("type", "init", "title", action.title, "provider", app.cfg.provider, "engine", EngineLabel(app.cfg.provider), "busyText", action.busyText
+        this.Post(Map("type", "init", "title", action.title, "provider", this.Current(), "engine", this.EngineName(), "engines", this.EngineChoices(), "busyText", action.busyText
             , "source", SubStr(Trim(text, " `t`r`n"), 1, 4000), "sourceLabel", action.sourceLabel
             , "resultLabel", action.resultLabel, "copyLabel", action.copyLabel))
+        this.LoadApiModels()
         this.Run()
     }
 
@@ -316,10 +318,18 @@ class WebResultWindow extends WebWindow {
     }
 
     OnMessage(m) {
-        if (m["type"] = "regenerate") {
+        if (m["type"] = "engine")
+            this.SwitchEngine(m.Get("id", ""))
+        else if (m["type"] = "regenerate") {
             this.Post(Map("type", "busy"))
             this.Run()
         }
+    }
+
+    ; 换引擎后立即用新引擎重新生成
+    OnSwitched() {
+        this.Post(Map("type", "busy"))
+        this.Run()
     }
 
     OnClose() {
@@ -329,7 +339,7 @@ class WebResultWindow extends WebWindow {
 
 ; ---------- 多轮聊天窗口 ----------
 ; 整个窗口共用一个常驻 claude 进程：后续每一轮都不用重新启动；进程意外退出时用 --resume 续上
-class WebChatWindow extends WebWindow {
+class WebChatWindow extends WebAiWindow {
     __New(app, action, selText, mx, my) {
         app := app.Snapshot()
         this.app := app, this.action := action, this.selText := selText
@@ -337,11 +347,13 @@ class WebChatWindow extends WebWindow {
         this.sessionId := ""
         this.busy := false
         this.pendingShot := ""
+        this.memory := ChatMemory()
         ; 打开窗口时就取好进程：你打字的这段时间它正好完成启动
         this.sess := app.NewSession(action)
         super.__New("chat.html", WebWindow.WIDTH, WebWindow.START_H, mx, my, action.title)
-        this.Post(Map("type", "init", "title", action.title, "provider", app.cfg.provider, "engine", EngineLabel(app.cfg.provider), "busyText", action.busyText
+        this.Post(Map("type", "init", "title", action.title, "provider", this.Current(), "engine", this.EngineName(), "engines", this.EngineChoices(), "busyText", action.busyText
             , "context", this.contextPending ? SubStr(Trim(selText, " `t`r`n"), 1, 20000) : ""))
+        this.LoadApiModels()
     }
 
     OnMessage(m) {
@@ -354,6 +366,14 @@ class WebChatWindow extends WebWindow {
                 this.pendingShot := {b64: b64, bytes: bytes}
                 this.Post(Map("type", "attachment", "src", "data:image/png;base64," b64))
             }
+            return
+        }
+        if (m["type"] = "engine") {
+            this.SwitchEngine(m.Get("id", ""))
+            return
+        }
+        if (m["type"] = "regenerate") {
+            this.Regenerate()
             return
         }
         if this.busy
@@ -374,23 +394,30 @@ class WebChatWindow extends WebWindow {
                 , Map("text", this.selText, "input", q))
         else
             msg := q
-        if (!this.sess || !this.sess.Alive()) {
-            if this.sess
-                this.sess.Close()
-            args := this.app.ArgsFor(this.action)
-            if (this.sessionId != "")
-                args .= " --resume " this.sessionId
-            this.sess := this.app.NewSession(this.action, this.sessionId)
-        }
         if this.pendingShot {
             msg := [Map("type", "image", "source", Map("type", "base64", "media_type", "image/png", "data", this.pendingShot.b64)), Map("type", "text", "text", msg)]
             this.pendingShot := ""
         }
+        this.answered := false
+        this.Send(msg)
+    }
+
+    Send(msg) {
+        if (!this.sess || !this.sess.Alive()) {
+            if this.sess
+                this.sess.Close()
+            this.sess := this.app.NewSession(this.action, this.sessionId)
+        }
         this.busy := true
-        this.sess.Ask(msg, this.app.cfg.timeoutSec
+        this.asked := msg
+        this.sess.Ask(this.memory.Wrap(msg, this.Vision()), this.app.cfg.timeoutSec
             , (d) => this.Post(Map("type", "delta", "text", d))
             , (r) => this._OnReply(r))
     }
+
+    CanSwitch() => !this.busy
+
+    OnSwitched() => this.Fresh()
 
     _Snip() {
         if this.busy
@@ -430,6 +457,7 @@ class WebChatWindow extends WebWindow {
             this.sess.Close()   ; 下次发送时重新启动（带 --resume）
             this.sess := ""
         }
+        this.Record(r)
         this.Post(Map("type", "reply", "ok", r.ok ? 1 : 0, "text", Trim(r.text, "`r`n"), "error", r.error))
     }
 
@@ -443,7 +471,7 @@ class WebChatWindow extends WebWindow {
 ; ---------- 翻译窗口 ----------
 ; 像聊天窗口一样可以连续发送句子；选中的原文作为第一条，默认折叠；可框选截图翻译。
 ; 整个窗口共用一个常驻 claude 进程；连续发送时按顺序排队，一条译完再译下一条
-class WebTranslateWindow extends WebWindow {
+class WebTranslateWindow extends WebAiWindow {
     __New(app, action, selText, mx, my) {
         app := app.Snapshot()
         this.app := app, this.action := action
@@ -451,11 +479,13 @@ class WebTranslateWindow extends WebWindow {
         this.busy := false
         this.pending := []   ; 待发送的消息内容（字符串或 content 数组）
         this.primed := false ; 翻译规则（prompt.md）是否已经发过
+        this.memory := ChatMemory()
         this.sess := app.NewSession(action)
         super.__New("translate.html", WebWindow.WIDTH, WebWindow.START_H, mx, my, action.title)
         sel := Trim(selText, " `t`r`n")
-        this.Post(Map("type", "init", "title", action.title, "provider", app.cfg.provider, "engine", EngineLabel(app.cfg.provider), "busyText", action.busyText
+        this.Post(Map("type", "init", "title", action.title, "provider", this.Current(), "engine", this.EngineName(), "engines", this.EngineChoices(), "busyText", action.busyText
             , "context", SubStr(sel, 1, 20000)))
+        this.LoadApiModels()
         if (sel != "")
             this._Enqueue(this._TextContent(sel))
     }
@@ -484,7 +514,24 @@ class WebTranslateWindow extends WebWindow {
                     this._Enqueue(this._TextContent(t))
             case "snip":
                 this._Snip()
+            case "engine":
+                this.SwitchEngine(m.Get("id", ""))
+            case "regenerate":
+                this.Regenerate()
         }
+    }
+
+    CanSwitch() => !this.busy && !this.pending.Length
+
+    OnSwitched() {
+        this.Fresh()
+        if !this.memory.turns.Length
+            this.primed := false   ; 还没有成功的对话：下一条重新带上翻译规则
+    }
+
+    Send(content) {
+        this.primed := true   ; 重发的内容或对话记录里已经带了翻译规则
+        this._Enqueue(content)
     }
 
     _Snip() {
@@ -532,7 +579,9 @@ class WebTranslateWindow extends WebWindow {
             this.sess := this.app.NewSession(this.action, this.sessionId)
         }
         this.busy := true
-        this.sess.Ask(content, this.app.cfg.timeoutSec
+        this.answered := false
+        this.asked := content
+        this.sess.Ask(this.memory.Wrap(content, this.Vision()), this.app.cfg.timeoutSec
             , (d) => this.Post(Map("type", "delta", "text", d))
             , (r) => this._OnReply(r))
     }
@@ -549,6 +598,7 @@ class WebTranslateWindow extends WebWindow {
             if (this.sessionId = "")
                 this.primed := false   ; 第一条就失败了：下一条重新带上规则
         }
+        this.Record(r)
         this.Post(Map("type", "reply", "ok", r.ok ? 1 : 0, "text", Trim(r.text, "`r`n"), "error", r.error))
         this._Next()
     }

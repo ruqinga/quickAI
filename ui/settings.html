@@ -182,6 +182,11 @@
         <div class="name">功能模块<small>每个功能是 modules 下的一个文件夹（提示词在 prompt.md）</small></div>
         <button class="btn" id="open-modules">打开文件夹</button>
       </div>
+      <div class="row">
+        <div class="name">版本 <span id="version"></span><small id="update-text" aria-live="polite">检查 GitHub 上是否有新版本</small></div>
+        <button class="btn" id="open-update" hidden>打开下载页</button>
+        <button class="btn" id="check-update">检查更新</button>
+      </div>
     </div>
     </section>
     <div style="height:10px"></div>
@@ -551,6 +556,12 @@
   $('open-config').onclick = () => host.send('openConfig');
   $('open-modules').onclick = () => host.send('openModules');
   $('cancel').onclick = () => host.send('close');
+  $('check-update').onclick = () => {
+    $('check-update').disabled = true; $('open-update').hidden = true;
+    $('update-text').textContent = '检查中…';
+    host.send('checkUpdate');
+  };
+  $('open-update').onclick = () => host.send('openUpdatePage');
   $('save').onclick = save;
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.ctrlKey) save(); });
   document.addEventListener('toggle', reportSize, true);
@@ -579,7 +590,13 @@
       keyHotkey = m.cfg.KeyHotkey || ''; showHotkey();
       setSeg(m.cfg.MenuStyle === 'list' ? 'list' : 'wheel');
       $('open-config').title = m.configPath;
+      $('version').textContent = m.version;
       renderCards(); renderPanel();
+    } else if (m.type === 'update') {
+      $('check-update').disabled = false;
+      $('update-text').textContent = m.text;
+      $('open-update').hidden = m.state !== 'newer';
+      reportSize();
     } else if (m.type === 'detect') {
       S.detect = m.detect; refreshCards(); if (S.sel.kind === 'claude' || S.sel.kind === 'codex') showDetect();
     } else if (m.type === 'agentPath') {

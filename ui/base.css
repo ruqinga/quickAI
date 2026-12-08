@@ -43,6 +43,14 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid #007aff66; out
   display: inline-flex; align-items: center; gap: 6px; }
 .top .brand img { width: 16px; height: 16px; }
 
+.composer-bottom .btn { flex: none; white-space: nowrap; }
+#engine { flex: 0 1 auto; min-width: 0; max-width: 190px; text-overflow: ellipsis; font: inherit; font-size: 12px; color: var(--sub);
+  background: transparent; border: 0; border-radius: 7px; padding: 4px 2px; cursor: pointer; }
+#engine:hover:enabled { background: var(--soft); color: var(--ink); }
+#engine:disabled { opacity: .45; cursor: default; }
+#engine option, #engine optgroup { color: var(--ink); background: #fff; }
+.composer-bottom > span:first-child { min-width: 0; overflow: hidden; white-space: nowrap; }
+
 .eyebrow { font-size: 10.5px; letter-spacing: 1.4px; color: var(--sub); margin-bottom: 8px; text-transform: uppercase; }
 
 .btn {

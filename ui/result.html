@@ -73,6 +73,7 @@
     if (m.type === 'init') {
       document.title = m.title;
       $('title').textContent = m.title;
+      engineMenu(m.engines, m.provider, document.querySelector('.actions .spacer'));
       busyText = m.busyText || busyText;
       $('resLabel').textContent = m.resultLabel || '结果';
       $('copy').textContent = m.copyLabel || '复制结果';
@@ -85,6 +86,8 @@
       setBusy();
     } else if (m.type === 'busy') {
       setBusy();
+    } else if (m.type === 'engine') {
+      if ($('engine')) $('engine').value = m.id;
     } else if (m.type === 'delta') {
       // 边生成边显示：第一段文字到达时换掉骨架屏
       if (!streaming) {

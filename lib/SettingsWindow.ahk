@@ -1,4 +1,6 @@
 ; 设置窗口（WebView2，页面在 ui\settings.html）：引擎（本地 agent / API）、触发方式、通用选项
+#Include Update.ahk
+
 class SettingsWindow extends WebWindow {
     static current := ""
 
@@ -38,6 +40,7 @@ class SettingsWindow extends WebWindow {
             , "startup", this.app.StartupEnabled() ? 1 : 0
             , "webview", this.app.useWeb ? 1 : 0
             , "configPath", this.app.configPath
+            , "version", Update.Local()
             , "detect", this._Detect(c.claudePathSetting, c.codexPathSetting))
     }
 
@@ -102,6 +105,10 @@ class SettingsWindow extends WebWindow {
                 Run('notepad.exe "' this.app.configPath '"')
             case "openModules":
                 Run('explorer.exe "' A_ScriptDir '\modules"')
+            case "checkUpdate":
+                Update.Check(r => this.gui ? this.Post(Map("type", "update", "state", r.state, "text", r.text)) : 0)
+            case "openUpdatePage":
+                Run(Update.pageUrl)
             case "save":
                 this._Save(m["values"], m["agents"], m["apis"], m.Get("startup", 0))
         }

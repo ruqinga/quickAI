@@ -11,12 +11,16 @@
     display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .context.open { display: block; cursor: text; }
   .context b { color: var(--ink); font-weight: 600; }
+  .switched { color: var(--sub); font-size: 11.5px; text-align: center; margin: 0 0 18px; }
   .empty { color: var(--sub); font-size: 12.5px; text-align: center; margin: 40px 0; }
   .user { margin: 0 0 20px auto; background: #e9f2ff; color: #17324f; border-radius: 14px 14px 4px 14px;
     padding: 9px 14px; width: max-content; max-width: 86%; font-size: 13.5px; white-space: pre-wrap; word-break: break-word; }
   .who { font-size: 11.5px; color: var(--accent); font-weight: 650; margin-bottom: 6px; }
   .reply { font-size: 14px; line-height: 1.85; margin-bottom: 8px; word-break: break-word; }
   .tools { display: flex; gap: 12px; margin-bottom: 22px; font-size: 11px; }
+  .answer .error { margin-bottom: 8px; }
+  .answer[hidden] { display: none; }
+  .regen-error { margin-bottom: 22px; }
   .tools button { border: 0; background: none; color: var(--sub); padding: 0; }
   .tools button:hover { color: var(--accent); }
   .thinking { color: var(--sub); font-size: 12.5px; display: flex; align-items: center; gap: 10px; margin-bottom: 22px; }
@@ -61,7 +65,7 @@
     <div id="files" class="file-chips" hidden></div>
     <textarea id="input" placeholder="问点什么…" aria-label="输入问题"></textarea>
     <div class="composer-bottom">
-      <span><span class="key">Enter</span> 发送 · <span class="key">Shift</span>+<span class="key">Enter</span> 换行 · <span class="key">Esc</span> 关闭</span>
+      <span><span class="key">Enter</span> 发送 · <span class="key">Shift</span>+<span class="key">Enter</span> 换行</span>
       <span class="spacer"></span>
       <button class="btn" id="snip" title="框选截图 (Ctrl+Shift+S)">✂ 截图</button>
       <button class="btn primary" id="send">发送 ↑</button>
@@ -75,6 +79,7 @@
   let busy = false, stop = () => {}, thinkingEl = null, busyText = '思考中…';
   let live = null, liveText = '', renderQueued = false;
   const log = $('log'), input = $('input');
+  let last = null, prev = null;   // 最近一次回答；重新生成时暂时藏起来的上一版
   const scrollDown = () => log.scrollTop = log.scrollHeight;
 
   // 窗口高度随对话内容增长（宿主会限制最大高度，超出后对话区滚动）
@@ -86,14 +91,45 @@
     });
   }
 
-  function add(html, cls) {
+  function add(html, cls, parent = log) {
     const d = document.createElement('div');
     if (cls) d.className = cls;
     d.innerHTML = html;
-    log.appendChild(d);
+    parent.appendChild(d);
     scrollDown();
     reportSize();
     return d;
+  }
+
+  function setBusy(on) {
+    busy = on;
+    $('send').disabled = on || files.some(f => f.reading); $('snip').disabled = on;
+    engineBusy(on);
+  }
+  function wait() {
+    setBusy(true);
+    thinkingEl = add('<span class="pulse"><i></i><i></i><i></i></span><span></span>', 'thinking');
+    stop = timer(thinkingEl.lastChild, busyText);
+  }
+  function newAnswer() {
+    const box = add('', 'answer');
+    add('✳ ' + (window.engineLabel || 'Claude'), 'who', box);
+    return box;
+  }
+  // 只有最近一次回答下面有“重新生成”
+  function dropRegen() { log.querySelectorAll('.regen, .regen-error').forEach(e => e.remove()); }
+  function regenButton(tools) {
+    const b = document.createElement('button');
+    b.className = 'regen'; b.textContent = '↻ 重新生成';
+    b.title = '用当前选中的模型重答这一问';
+    b.onclick = () => {
+      if (busy) return;
+      log.querySelectorAll('.regen-error').forEach(e => e.remove());
+      prev = last; prev.hidden = true;
+      wait();
+      host.send('regenerate');
+    };
+    tools.appendChild(b);
   }
 
   function autoGrow() {
@@ -152,6 +188,7 @@
     const q = typed || (ready.length ? '请阅读这些文件，概括主要内容和要点。' : attachment ? '请分析这张截图。' : '');
     if (!q || busy) return;
     log.querySelector('.empty')?.remove();
+    dropRegen();
     const u = add('', 'user');
     if (attachment) { const img = document.createElement('img'); img.src = attachment; img.alt = 'Screenshot'; u.appendChild(img); }
     if (ready.length) {
@@ -164,9 +201,7 @@
     files = []; renderFiles();
     attachment = ''; $('attachment').hidden = true; $('attachment').querySelector('img').removeAttribute('src');
     input.value = ''; autoGrow();
-    busy = true; $('send').disabled = true; $('snip').disabled = true;
-    thinkingEl = add('<span class="pulse"><i></i><i></i><i></i></span><span></span>', 'thinking');
-    stop = timer(thinkingEl.lastChild, busyText);
+    wait();
     host.send('send', { text: payload });
   }
 
@@ -174,7 +209,8 @@
     if (m.type === 'init') {
       window.engineLabel = m.engine || 'Claude';
       document.title = m.title;
-      $('title').textContent = (m.title || 'Chat with AI') + ' · ' + window.engineLabel;
+      $('title').textContent = m.title || 'Chat with AI';
+      engineMenu(m.engines, m.provider, $('snip'));
       busyText = m.busyText || busyText;
       if (m.context) {
         const c = add('', 'context');
@@ -191,8 +227,7 @@
       // 边生成边显示：第一段到达时创建回复区，之后不断追加并重新渲染
       if (!live) {
         stop(); thinkingEl?.remove(); thinkingEl = null;
-        add('✳ ' + (window.engineLabel || 'Claude'), 'who');
-        live = add('', 'reply md'); liveText = '';
+        live = add('', 'reply md', newAnswer()); liveText = '';
       }
       liveText += m.text;
       if (!renderQueued) {
@@ -208,16 +243,32 @@
       }
     } else if (m.type === 'reply') {
       stop(); thinkingEl?.remove(); thinkingEl = null;
-      busy = false; $('send').disabled = files.some(f => f.reading); $('snip').disabled = false;
+      setBusy(false);
       const streamed = live; live = null;
+      let box = streamed?.parentElement;
       if (m.ok) {
-        if (streamed) { streamed.innerHTML = md(m.text); }
-        else { add('✳ ' + (window.engineLabel || 'Claude'), 'who'); add(md(m.text), 'reply md'); }
-        const t = add('<button>复制</button>', 'tools');
+        if (!box) { box = newAnswer(); add('', 'reply md', box); }
+        box.querySelector('.reply').innerHTML = md(m.text);
+        box.dataset.ok = '1';
+        const t = add('<button>复制</button>', 'tools', box);
         t.firstChild.onclick = () => { host.send('copy', { text: m.text }); t.firstChild.textContent = '已复制 ✓'; setTimeout(() => t.firstChild.textContent = '复制', 1200); };
+        prev?.remove(); last = box; regenButton(t);
+      } else if (prev?.dataset.ok) {   // 重新生成失败：换回原来的回答
+        box?.remove();
+        prev.hidden = false; last = prev;
+        add('', 'error regen-error').textContent = m.error;
       } else {
-        const e = add('', 'error'); e.textContent = m.error; e.style.marginBottom = '22px';
+        box = box || add('', 'answer');
+        add('', 'error', box).textContent = m.error;
+        prev?.remove(); last = box; regenButton(add('', 'tools', box));
       }
+      prev = null;
+      reportSize();
+      input.focus();
+    } else if (m.type === 'engine') {
+      window.engineLabel = m.engine;
+      if ($('engine')) $('engine').value = m.id;
+      if (m.changed) { log.querySelector('.empty')?.remove(); add('', 'switched').textContent = '已切换到 ' + m.engine; }
       input.focus();
     } else if (m.type === 'attachment') {
       attachment = m.src; $('attachment').hidden = false; $('attachment').querySelector('img').src = m.src; reportSize();

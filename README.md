@@ -78,7 +78,8 @@ CLI 路径（`ClaudePath` / `CodexPath`）留空时自动检测，顺序是：PA
 
 - 等待结果期间可以继续用电脑，也可以同时开多个窗口
 - 关闭窗口时，正在进行的调用会被终止
-- 托盘菜单：重新加载配置 / 打开配置文件 / 暂停/启用 / 开机自启 / 退出
+- 托盘菜单：重新加载配置 / 打开配置文件 / 暂停/启用 / 开机自启 / 检查更新 / 退出
+- 检查更新（托盘菜单或设置 → 通用）：比较本地 `VERSION` 与 GitHub `main` 分支上的 `VERSION`，有新版时打开项目页面。不会自动下载或覆盖文件：用 git 安装的运行 `git pull`，否则重新下载。发布新版时要把 `VERSION` 的数字调大
 - 界面风格：Apple（取自 `style-preview.html` 的 01 方案）。结果/聊天窗口用 WebView2 渲染（Win11 自带运行库），页面在 `ui\`，改 `ui\base.css` 可调整配色字号
 - 安全设置：默认用 `--tools ""` 调用，Claude **没有任何工具**，不能读写文件，也不能执行命令
 
@@ -179,6 +180,7 @@ lib\SlideMenu.ahk        列表菜单（MenuStyle=list 时使用）
 lib\WebWindows.ahk       WebView2 窗口：无边框圆角、与页面通信
 lib\ClaudeStream.ahk     常驻 claude 进程（管道 + stream-json）：流式输出、预热待命池
 lib\CodexSession.ahk     Codex app-server 适配
+lib\EngineSwitch.ahk     窗口内切换引擎：下拉菜单、对话记录与带给新引擎的上下文
 lib\TurnSession.ahk      OpenAI 兼容 API（ApiSession）与通用命令行 agent（CliAgentSession）
 lib\NetClient.ahk        网络请求：隐藏的 WebView2 页面（ui\net.html）用 fetch 流式读取，不启动外部程序
 lib\WinOcr.ahk           Windows 自带文字识别（进程内直接调用 WinRT 接口，离线）
@@ -194,7 +196,24 @@ tests\                   自测脚本与样例文本
 
 ## 引擎：本地 agent 与 API
 
-托盘右键 →“引擎”子菜单可以直接切换；双击托盘图标（或右键 →“设置…”）可以添加、修改、删除引擎。切换只影响新打开的窗口，已有窗口继续使用原引擎。
+托盘右键 →“引擎”子菜单可以直接切换；双击托盘图标（或右键 →“设置…”）可以添加、修改、删除引擎。托盘切换只影响新打开的窗口。
+
+### 在窗口里切换
+
+聊天和翻译窗口的输入框右下角、结果窗口的“重新生成”旁边有下拉菜单，按提供商分组选模型，显示为“提供商 · 模型”（只列出当前可用的提供商）。模型清单的来源：
+
+| 提供商 | 清单 |
+|---|---|
+| Claude | `actions.ini` 的 `ClaudeModels=`，默认 `sonnet,opus,haiku` |
+| Codex | Codex CLI 缓存在本机的 `models_cache.json`（`CODEX_HOME` 或用户目录下的 `.codex`） |
+| API（DeepSeek 等） | 打开窗口时向 `<接口地址>/models` 查询，最多列 40 个；查不到时只列设置里填的模型。“模型能看图”沿用该 API 的设置 |
+| 命令行 agent | 模型由命令决定，只有一项 |
+这里的切换只影响本窗口，不改默认引擎。
+
+- 聊天 / 翻译窗口：下一次提问起用新引擎，之前的问答会一起发过去（对话越长、拖入的文件越大，这一次发送的内容越多）。回答生成中不能切换
+- 聊天 / 翻译窗口里最近一条回答下面有“↻ 重新生成”：用当前选中的引擎重答这一问，成功后替换原回答，失败则保留原回答
+- 结果窗口：切换后立即用新引擎重新生成
+- 换到不能看图的引擎时，之前的截图以本机识别出的文字发送
 
 ### 本地 agent
 

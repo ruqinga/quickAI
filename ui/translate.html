@@ -27,6 +27,8 @@
   .tools { display: flex; gap: 12px; margin-top: 8px; font-size: 11px; }
   .tools button { border: 0; background: none; color: var(--sub); padding: 0; }
   .tools button:hover { color: var(--accent); }
+  .turn > [hidden] { display: none; }
+  .regen-error { margin-top: 8px; }
   .thinking { color: var(--sub); font-size: 12.5px; display: flex; align-items: center; gap: 10px; }
   .notice { color: var(--sub); font-size: 12px; text-align: center; margin: 0 0 16px; }
   .composer { flex: none; margin: 0 18px 16px; padding: 10px 12px 8px; border: 1px solid var(--line); border-radius: 12px; background: #fff;
@@ -49,7 +51,7 @@
   <div class="composer">
     <textarea id="input" placeholder="输入要翻译的句子…" aria-label="要翻译的文字"></textarea>
     <div class="composer-bottom">
-      <span><span class="key">Enter</span> 翻译 · <span class="key">Shift</span>+<span class="key">Enter</span> 换行 · <span class="key">Esc</span> 关闭</span>
+      <span><span class="key">Enter</span> 翻译 · <span class="key">Shift</span>+<span class="key">Enter</span> 换行</span>
       <span class="spacer"></span>
       <button class="btn" id="snip" title="框选屏幕区域，识别其中的文字并翻译（Ctrl+Shift+S）">✂ 截图翻译</button>
       <button class="btn primary" id="send">翻译 ↑</button>
@@ -125,12 +127,33 @@
     slot.stop = timer(t.lastChild, busyText);
   }
 
+  // 只有最近一条下面有“重新生成”
+  function dropRegen() { log.querySelectorAll('.regen, .regen-error').forEach(e => e.remove()); }
+  function regenButton(slot) {
+    const b = document.createElement('button');
+    b.className = 'regen'; b.textContent = '↻ 重新生成';
+    b.title = '用当前选中的模型重新翻译';
+    b.onclick = () => {
+      if (slots.length) return;
+      log.querySelectorAll('.regen-error').forEach(e => e.remove());
+      slot.body.hidden = slot.tools.hidden = true;
+      const next = { turn: slot.turn, body: add('', '', slot.turn), text: '', streaming: false, stop: null, prev: slot };
+      waiting(next);
+      slots.push(next);
+      engineBusy(true);
+      host.send('regenerate');
+    };
+    slot.tools.appendChild(b);
+  }
+
   function newSlot() {
+    dropRegen();
     const turn = add('', 'turn');
     const slot = { turn, body: add('', '', turn), text: '', streaming: false, stop: null };
     if (slots.length) add('排队中…', 'thinking', slot.body);
     else waiting(slot);
     slots.push(slot);
+    engineBusy(true);
     return slot;
   }
 
@@ -158,6 +181,7 @@
     if (m.type === 'init') {
       document.title = m.title;
       $('title').textContent = m.title;
+      engineMenu(m.engines, m.provider, $('snip'));
       busyText = m.busyText || busyText;
       if (m.context) {
         const c = add('', 'context');
@@ -198,19 +222,37 @@
     } else if (m.type === 'reply') {
       const slot = slots.shift();
       if (!slot) return;
+      engineBusy(slots.length > 0);
       slot.stop?.(); slot.streaming = false;
+      const prev = slot.prev;
       if (m.ok) {
         const p = render(slot, m.text);
-        const t = add('<button>复制译文</button>' + (p.extra || p.quote ? '<button>复制全部</button>' : ''), 'tools', slot.turn);
+        const t = slot.tools = add('<button>复制译文</button>' + (p.extra || p.quote ? '<button>复制全部</button>' : ''), 'tools', slot.turn);
         const copy = (b, txt, label) => { host.send('copy', { text: txt }); b.textContent = '已复制 ✓'; setTimeout(() => b.textContent = label, 1200); };
-        t.children[0].onclick = () => copy(t.children[0], p.main, '复制译文');
-        if (t.children[1]) t.children[1].onclick = () => copy(t.children[1], m.text, '复制全部');
+        const [one, all] = t.children;
+        one.onclick = () => copy(one, p.main, '复制译文');
+        if (all) all.onclick = () => copy(all, m.text, '复制全部');
+        slot.ok = true;
+      } else if (prev?.ok) {   // 重新生成失败：换回原来的译文
+        slot.body.remove();
+        prev.body.hidden = prev.tools.hidden = false;
+        add('', 'error regen-error', prev.turn).textContent = m.error;
       } else {
         slot.body.innerHTML = '';
         add('', 'error', slot.body).textContent = m.error;
+        slot.tools = add('', 'tools', slot.turn);
       }
+      if (prev && (m.ok || !prev.ok)) { prev.body.remove(); prev.tools.remove(); }
+      const shown = prev?.ok && !m.ok ? prev : slot;
+      shown.tools.querySelector('.regen')?.remove();
+      if (!slots.length) regenButton(shown);
+      slot.prev = null;
       if (slots[0]) waiting(slots[0]);
       reportSize();
+    } else if (m.type === 'engine') {
+      if ($('engine')) $('engine').value = m.id;
+      if (m.changed) add('', 'notice').textContent = '已切换到 ' + m.engine;
+      input.focus();
     } else if (m.type === 'focus') {
       input.focus();
     }

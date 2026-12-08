@@ -24,6 +24,30 @@ function wireTopBar() {
   document.addEventListener('contextmenu', e => { if (!e.target.closest('.selectable, textarea')) e.preventDefault(); });
 }
 
+// 引擎下拉菜单（放在 before 元素前面）：按提供商分组选模型，只影响本窗口
+function engineMenu(groups, current, before) {
+  if (!groups?.length) return;
+  const s = document.createElement('select');
+  s.id = 'engine';
+  s.title = '本窗口使用的提供商和模型';
+  s.setAttribute('aria-label', '提供商和模型');
+  s.onchange = () => host.send('engine', { id: s.value });
+  fillEngines(s, groups, current);
+  before.before(s);
+  // 向 API 查到模型清单后刷新
+  host.on(m => { if (m.type === 'engines') fillEngines(s, m.engines, m.current); });
+}
+function fillEngines(s, groups, current) {
+  s.replaceChildren(...groups.map(g => {
+    const group = document.createElement('optgroup');
+    group.label = g.label;
+    group.append(...g.models.map(m => new Option(m.label, m.id)));
+    return group;
+  }));
+  s.value = current;
+}
+function engineBusy(busy) { const s = $('engine'); if (s) s.disabled = busy; }
+
 // 极简 markdown：代码块、行内代码、粗体、斜体、标题、列表、引用
 function md(src) {
   const blocks = [];

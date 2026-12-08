@@ -502,6 +502,8 @@ class QuickAIApp {
 
     ArgsFor(a) => Trim(this.cfg.extraArgs " " a.args)
 
+    ListModels(e, onDone) => ApiSession.ListModels(e, onDone)
+
     ; 预热加速：当前引擎是本地 agent（Claude / Codex / 命令行 agent）且开了预热时，
     ; 后台常驻一个已启动好的会话，每次调用省掉程序启动时间（Claude 约 2~4 秒、约 200 MB 内存）
     ApplyWarm() {
@@ -551,9 +553,24 @@ class QuickAIApp {
         if this.StartupEnabled()
             t.Check("开机自启")
         t.Add("打开说明", (*) => Run('notepad.exe "' A_ScriptDir '\README.md"'))
+        t.Add("检查更新…", (*) => this.CheckUpdate())
         t.Add()
         t.Add("退出", (*) => ExitApp())
         t.Default := "设置…"
+    }
+
+    CheckUpdate() {
+        if !this.useWeb {   ; 没有 WebView2 时无法联网查询：直接打开项目页面
+            Run(Update.pageUrl)
+            return
+        }
+        Update.Check(done)
+        done(r) {
+            if (r.state != "newer")
+                TrayTip(r.text, APP_NAME)
+            else if (MsgBox(r.text "`n打开下载页面吗？", APP_NAME, "YesNo Iconi") = "Yes")
+                Run(Update.pageUrl)
+        }
     }
 
     TogglePause() {
