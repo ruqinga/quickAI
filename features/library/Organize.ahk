@@ -43,6 +43,11 @@ class Keeper {
         p := app.cfg.provider
         engine := app.cfg.Engine(p)
         sees := p = "claude" || p = "codex" || (engine && engine.kind = "api" && engine.vision)
+        if (entry.b64 != "" && !sees && ocr = "" && Library.imageDir = "") {
+            Keeper.Say("图里没识别出文字，当前模型又看不了图，没有记录")
+            Keeper.Release()
+            return
+        }
         if (entry.b64 != "" && sees)
             content := [Map("type", "image", "source", Map("type", "base64", "media_type", "image/png", "data", entry.b64))
                 , Map("type", "text", "text", Keeper.Prompt("", candidates, true))]
@@ -72,7 +77,14 @@ class Keeper {
 
     static Apply(entry, ocr, candidates, r) {
         info := r.ok ? Keeper.ParseReply(r.text) : ""
-        original := entry.text != "" ? entry.text : (info && info.original != "") ? info.original : ocr != "" ? ocr : "（截图）"
+        original := entry.text != "" ? entry.text : (info && info.original != "") ? info.original : ocr
+        if (original = "") {
+            if (Library.imageDir = "") {   ; 图不保留，又没读出文字：记下来也没有内容
+                Keeper.Say("没读出图里的文字，没有记录")
+                return
+            }
+            original := "（图片）"
+        }
         record := {text: original, source: entry.source, b64: entry.b64}
         if !info {   ; AI 没整理成：原文照样记下，不丢
             note := Library.Create({title: SubStr(original, 1, 20), summary: SubStr(original, 1, 200), tags: ["待整理"], keywords: [], related: []})

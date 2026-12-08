@@ -167,7 +167,7 @@ Main() {
     n := LibrarySearch.Search("车牌尾号")
     Check("记录", "原文在，标“待整理”", n.Length = 1 && n[1].tags[1] = "待整理" && InStr(n[1].summary, "车牌尾号 27"))
 
-    Section("截图存入", "先打码，再整理；记录里放打码后的图")
+    Section("截图存入", "先打码，再整理；默认只记文字，设了文件夹才留图")
     gray := "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGPQyHuGFTEMLQkA72RfATlaKPcAAAAASUVORK5CYII="
     Library.dir := box "\library2"
     LibraryFeature.Capture(app, "", "Weixin", 300, 300, () => {b64: gray, w: 8, h: 8})
@@ -176,10 +176,19 @@ Main() {
     Ready(w), WaitFor(() => Js(w, "canvas.width") = "8")
     Js(w, "document.getElementById('ok').click()")
     Check("确认后", "记下，文字用 AI 读出的", WaitFor(() => Library.All().Length = 1 && !Keeper.busy) && InStr(Library.All()[1].sources, "截图里的文字"))
-    images := 0
-    loop files Library.dir "\" Library.IMAGES "\*.png"
-        images++
-    Check("图片", "存了 1 张并嵌在记录里", images = 1 && InStr(Library.All()[1].sources, "![["))
+    Check("默认不留图", "资料库里没有图片文件，记录里没有链接", Pngs(Library.dir) = 0 && !InStr(Library.All()[1].sources, "[图片]"))
+    Library.dir := box "\library4", Library.imageDir := box "\指定 图片"
+    LibraryFeature.Capture(app, "", "Weixin", 300, 300, () => {b64: gray, w: 8, h: 8})
+    WaitFor(() => (w := Found("MosaicWindow")) != "")
+    Ready(w), WaitFor(() => Js(w, "canvas.width") = "8")
+    Js(w, "document.getElementById('ok').click()")
+    WaitFor(() => Library.All().Length = 1 && !Keeper.busy)
+    n := Library.All()[1]
+    Check("设了图片文件夹", "图存到那里，记录里是链接", Pngs(box "\指定 图片") = 1 && Pngs(Library.dir) = 0 && InStr(n.sources, "[图片](<file:///"))
+    Check("提问时", "链接不发给 AI", !InStr(LibraryRecall.Context([n]), "file:///"))
+    Library.imageDir := "附图"
+    Check("相对路径", "按资料库文件夹算", Library.ImageFolder() = Library.dir "\附图")
+    Library.imageDir := ""
     Library.dir := box "\library"
 
     Section("几天后按另一种说法查", "问“吃饭几点”能找到记“聚餐”的记录")
@@ -218,6 +227,12 @@ HasSummary(text) {
         if InStr(n.summary, text)
             return true
     return false
+}
+Pngs(dir) {
+    count := 0
+    loop files dir "\*.png", "R"
+        count++
+    return count
 }
 LinkCount() {
     count := 0

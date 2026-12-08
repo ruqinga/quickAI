@@ -45,7 +45,7 @@ class LibraryRecall {
         for i, n in notes {
             out .= "`n记录 " i "「" n.title "」（更新于 " n.updated "）：" n.summary "`n"
             if (n.sources != "")
-                out .= "原文：`n" SubStr(RegExReplace(n.sources, "m)^\s*!\[\[.*\]\]\s*$\n?"), -1500) "`n"
+                out .= "原文：`n" SubStr(RegExReplace(n.sources, "m)^\s*\[图片\]\(.*\)\s*$\n?"), -1500) "`n"
         }
         return out "`n【以上是记录，下面是我的话】`n"
     }

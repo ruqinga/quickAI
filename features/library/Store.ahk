@@ -14,7 +14,7 @@
 class Library {
     static dir := ""          ; 空 = 不启用
     static enabled := true
-    static IMAGES := "附件"
+    static imageDir := ""     ; 空 = 不留图片，只记文字；相对路径按资料库文件夹算
 
     static On() => Library.dir != "" && Library.enabled
 
@@ -131,11 +131,12 @@ class Library {
         lines := "- " Library.Today() (entry.source = "" ? "" : " · " entry.source) "`n"
         for line in StrSplit(StrReplace(entry.text, "`r"), "`n")
             lines .= "  > " line "`n"
-        if (entry.b64 != "") {
-            DirCreate(Library.dir "\" Library.IMAGES)
-            image := A_Now "-" A_MSec ".png"
-            Library.WritePng(Library.dir "\" Library.IMAGES "\" image, entry.b64)
-            lines .= "  ![[" image "]]`n"
+        if (entry.b64 != "" && Library.imageDir != "") {
+            dir := Library.ImageFolder()
+            DirCreate(dir)
+            file := dir "\" A_Now "-" A_MSec ".png"
+            Library.WritePng(file, entry.b64)
+            lines .= "  [图片](<file:///" StrReplace(file, "\", "/") ">)`n"
         }
         note.sources .= (note.sources = "" ? "" : "`n") RTrim(lines, "`n")
         note.updated := FormatTime(, "yyyy-MM-dd")
@@ -149,6 +150,11 @@ class Library {
         note.summary := summary
         note.updated := FormatTime(, "yyyy-MM-dd")
         Library.Write(note)
+    }
+
+    static ImageFolder() {
+        dir := RTrim(Library.imageDir, "\/")
+        return dir ~= "^([A-Za-z]:|\\\\)" ? dir : Library.dir "\" dir
     }
 
     static Today() {

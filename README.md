@@ -100,7 +100,9 @@ CLI 路径（`ClaudePath` / `CodexPath`）留空时自动检测，顺序是：PA
 
 **格式**：一条记录一个 Markdown 文件，带 `tags`、`[[链接]]`。托盘 →“打开资料库”查看；用 Obsidian 打开该文件夹可看图谱，也可以直接改文件。
 
-- 位置：默认 `%LOCALAPPDATA%\quickAI\library`，`LibraryDir=` 可改。**里面有别人的聊天内容和打码后的截图**；放进同步盘或 Obsidian 同步时会一起上传
+- 资料库只存文字。截图由当前 AI 读出文字（看不了图的模型用 Windows 本机识别），**默认不留图**；读不出文字就不记录
+- 想留图：`LibraryImageDir=` 填一个文件夹，打码后的图存到那里，记录里放链接（相对路径按资料库文件夹算）
+- 位置：默认 `%LOCALAPPDATA%\quickAI\library`，`LibraryDir=` 可改。**里面有别人的聊天内容**；放进同步盘或 Obsidian 同步时会一起上传
 - 存入时内容就会发给当前 AI 做整理（截图发打码后的图；当前模型看不了图时只发本机识别的文字）
 - `Library=0` 整个关闭；快捷键 `KeepHotkey=`
 - 终端里按快捷键不发 Ctrl+C，直接进截图

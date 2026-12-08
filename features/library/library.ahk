@@ -13,13 +13,14 @@ class LibraryFeature {
     ; actions.ini 的 [General] → 本功能的设置
     static Settings(general) {
         get := (k, d) => (general.Has(k) && general[k] != "") ? general[k] : d
-        return {enabled: Integer(get("Library", 1)), dir: get("LibraryDir", "")
+        return {enabled: Integer(get("Library", 1)), dir: get("LibraryDir", ""), imageDir: get("LibraryImageDir", "")
             , hotkey: general.Has("KeepHotkey") ? general["KeepHotkey"] : "^!r"}   ; 留空 = 不启用
     }
 
     static Apply(app, general, dataDir) {
         s := LibraryFeature.Settings(general)
         Library.enabled := s.enabled
+        Library.imageDir := s.imageDir
         Library.dir := s.dir != "" ? s.dir : dataDir "\library"
         if (LibraryFeature.hotkey != "")
             try Hotkey(LibraryFeature.hotkey, "Off")
