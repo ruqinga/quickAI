@@ -222,7 +222,7 @@ lib\ClaudeRunner.ahk     CLI 路径检测（直接查 PATH）与 Claude 报错�
 lib\Windows.ahk          WebView2 不可用时的备用原生窗口
 lib\Config.ahk, Json.ahk 配置读取、JSON 解析
 lib\WebView2\, Promise.ahk, ComVar.ahk   第三方：thqby/ahk2_lib（MIT）；WebView2Loader.dll 来自微软 NuGet 包
-tests\                   自测脚本与样例文本
+tests\                   quickAI 测试。switchtest / workspacetest 先运行 python tests\api_mock.py 18765；updatetest 需联网；real* 调用真实 AI。结果写入同名 _result.txt
 ```
 
 ## 引擎：本地 agent 与 API
