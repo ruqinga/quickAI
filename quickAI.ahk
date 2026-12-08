@@ -19,6 +19,8 @@ CoordMode "Mouse", "Screen"
 #Include lib\ScreenSnip.ahk
 #Include lib\FileActions.ahk
 #Include lib\Snippets.ahk
+#Include lib\Basket.ahk
+#Include lib\BasketWindows.ahk
 #Include lib\SlideMenu.ahk
 #Include lib\RadialMenu.ahk
 
@@ -185,6 +187,44 @@ class QuickAIApp {
             catch as e
                 TrayTip("快捷键 " this.keyHotkey " 无效：" e.Message, APP_NAME)
         }
+        if (this.HasOwnProp("basketKey") && this.basketKey != "")
+            try Hotkey(this.basketKey, "Off")
+        this.basketKey := this.cfg.basketHotkey
+        if (this.basketKey != "") {
+            try Hotkey(this.basketKey, (*) => this.OnBasketHotkey(), "On")
+            catch as e
+                TrayTip("快捷键 " this.basketKey " 无效：" e.Message, APP_NAME)
+        }
+    }
+
+    ; 打开资料篮：记住当前窗口，顺便读走选中的那句话
+    OnBasketHotkey() {
+        target := WinExist("A")
+        MouseGetPos(&mx, &my)
+        exe := ""
+        try exe := WinGetProcessName("ahk_id " target)
+        KeyWait("Ctrl"), KeyWait("Alt")
+        draft := ""
+        if !Candidates.IsTerminal(exe) {   ; 终端里 Ctrl+C 会中断正在运行的命令
+            saved := ClipSave()
+            if (IsObject(saved) && ClipSet("")) {
+                Send("^c")
+                if ClipWait(0.4)
+                    try draft := Trim(A_Clipboard, " `t`r`n")
+                ClipSet(saved)
+            }
+        }
+        this.ShowBasket(target, SubStr(draft, 1, 4000), mx, my)
+    }
+
+    ShowBasket(target := 0, draft := "", mx := "", my := "") {
+        if !this.useWeb {
+            MsgBox("资料篮需要 Microsoft Edge WebView2 Runtime。", APP_NAME)
+            return
+        }
+        if (mx = "")
+            MouseGetPos(&mx, &my)
+        CandidateWindow.Open(this, target, draft, mx, my)
     }
 
     OnKeyHotkey() {
@@ -391,6 +431,13 @@ class QuickAIApp {
                 WebDictionaryWindow.Open(text, mx, my)
             else
                 MsgBox("查词需要 Microsoft Edge WebView2 Runtime。", APP_NAME)
+            return
+        }
+        if (a.type = "basket") {
+            if this.useWeb
+                BasketAdd(text, mx, my)
+            else
+                MsgBox("资料篮需要 Microsoft Edge WebView2 Runtime。", APP_NAME)
             return
         }
         if (a.type = "command") {
@@ -625,6 +672,7 @@ class QuickAIApp {
         t := A_TrayMenu
         t.Delete()
         t.Add("工作窗口", (*) => this.ShowWorkspace())
+        t.Add("资料篮…", (*) => this.ShowBasket())
         t.Add("设置…", (*) => this.ShowSettings())
         t.Add("缩写替换…", (*) => (Snippets.EnsureFile(), Run('notepad.exe "' Snippets.file '"')))
         t.Add()

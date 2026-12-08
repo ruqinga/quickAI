@@ -67,6 +67,7 @@ class AppConfig {
         this.warm := Integer(get("Warm", 1))
         this.warmRecycleMin := Integer(get("WarmRecycleMin", 30))
         this.keyHotkey := g.Has("KeyHotkey") ? g["KeyHotkey"] : "^!q"   ; 留空 = 不启用
+        this.basketHotkey := g.Has("BasketHotkey") ? g["BasketHotkey"] : "^!r"   ; 资料篮候选；留空 = 不启用
         this.excludeExe := []
         for e in StrSplit(get("ExcludeExe", ""), ",")
             if (Trim(e) != "")

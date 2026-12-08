@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>quickAI 打码</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  main { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 12px 18px; }
+  canvas { max-width: 100%; max-height: 100%; border: 1px solid var(--line); border-radius: 6px; cursor: crosshair; }
+  #box { position: fixed; border: 1.5px dashed var(--accent); background: #007aff22; pointer-events: none; }
+  #box[hidden] { display: none; }
+  footer { flex: none; display: flex; align-items: center; gap: 8px; padding: 0 18px 14px; font-size: 12px; color: var(--sub); }
+  footer .spacer { flex: 1; }
+  footer .btn { padding: 4px 13px; }
+</style>
+</head>
+<body data-nopin="1">
+  <div class="top">
+    <span class="dots"><i title="放弃">×</i><i title="最小化">−</i><i></i></span>
+    <span class="label">打码</span>
+    <span class="brand"><img src="logo.svg" alt="">quickAI</span>
+  </div>
+  <main><canvas id="canvas"></canvas></main>
+  <div id="box" hidden></div>
+  <footer>
+    <span>拖动框住要遮掉的名字、头像、号码</span>
+    <span class="spacer"></span>
+    <button class="btn" id="undo" disabled>撤销</button>
+    <button class="btn" id="cancel">放弃</button>
+    <button class="btn primary" id="ok">加入资料篮</button>
+  </footer>
+<script src="common.js"></script>
+<script>
+  wireTopBar();
+  const canvas = $('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true }), box = $('box');
+  const undo = [];
+  let start = null;
+
+  // 把一块区域按大格子取平均色；格子够大，文字认不出来
+  function mosaic(x, y, w, h) {
+    x = Math.max(0, Math.round(x)); y = Math.max(0, Math.round(y));
+    w = Math.min(canvas.width - x, Math.round(w)); h = Math.min(canvas.height - y, Math.round(h));
+    if (w < 4 || h < 4) return;
+    undo.push({ x, y, data: ctx.getImageData(x, y, w, h) });
+    $('undo').disabled = false;
+    const img = ctx.getImageData(x, y, w, h), d = img.data;
+    const size = Math.min(48, Math.max(16, Math.round(Math.min(w, h) / 2)));
+    for (let by = 0; by < h; by += size)
+      for (let bx = 0; bx < w; bx += size) {
+        let r = 0, g = 0, b = 0, n = 0;
+        const x2 = Math.min(bx + size, w), y2 = Math.min(by + size, h);
+        for (let j = by; j < y2; j++)
+          for (let i = bx; i < x2; i++) { const p = (j * w + i) * 4; r += d[p]; g += d[p + 1]; b += d[p + 2]; n++; }
+        r = Math.round(r / n); g = Math.round(g / n); b = Math.round(b / n);
+        for (let j = by; j < y2; j++)
+          for (let i = bx; i < x2; i++) { const p = (j * w + i) * 4; d[p] = r; d[p + 1] = g; d[p + 2] = b; d[p + 3] = 255; }
+      }
+    ctx.putImageData(img, x, y);
+  }
+
+  // 屏幕坐标 → 图片像素
+  function toImage(e) {
+    const r = canvas.getBoundingClientRect();
+    const clamp = (v, max) => Math.max(0, Math.min(max, v));
+    return { x: clamp((e.clientX - r.left) * canvas.width / r.width, canvas.width),
+             y: clamp((e.clientY - r.top) * canvas.height / r.height, canvas.height) };
+  }
+  canvas.addEventListener('mousedown', e => { if (e.button === 0) start = { cx: e.clientX, cy: e.clientY, ...toImage(e) }; });
+  window.addEventListener('mousemove', e => {
+    if (!start) return;
+    const r = canvas.getBoundingClientRect();
+    const x = Math.max(r.left, Math.min(r.right, e.clientX)), y = Math.max(r.top, Math.min(r.bottom, e.clientY));
+    Object.assign(box.style, { left: Math.min(x, start.cx) + 'px', top: Math.min(y, start.cy) + 'px',
+      width: Math.abs(x - start.cx) + 'px', height: Math.abs(y - start.cy) + 'px' });
+    box.hidden = false;
+  });
+  window.addEventListener('mouseup', e => {
+    if (!start) return;
+    const end = toImage(e);
+    mosaic(Math.min(start.x, end.x), Math.min(start.y, end.y), Math.abs(end.x - start.x), Math.abs(end.y - start.y));
+    start = null; box.hidden = true;
+  });
+
+  function revert() {
+    const last = undo.pop();
+    if (last) ctx.putImageData(last.data, last.x, last.y);
+    $('undo').disabled = !undo.length;
+  }
+  // 只把涂过之后的画面交出去，原图不保留
+  function finish() { if (canvas.width) host.send('done', { b64: canvas.toDataURL('image/png').split(',')[1] }); }
+
+  $('undo').onclick = revert;
+  $('cancel').onclick = () => host.send('close');
+  $('ok').onclick = finish;
+  document.addEventListener('keydown', e => {
+    if (e.ctrlKey && e.code === 'KeyZ') { e.preventDefault(); revert(); }
+    else if (e.key === 'Enter') { e.preventDefault(); finish(); }
+  });
+  host.on(m => {
+    if (m.type !== 'init') return;
+    $('ok').textContent = m.ok;
+    const img = new Image();
+    img.onload = () => { canvas.width = img.naturalWidth; canvas.height = img.naturalHeight; ctx.drawImage(img, 0, 0); $('ok').focus(); };
+    img.src = m.src;
+  });
+  host.send('ready');
+</script>
+</body>
+</html>

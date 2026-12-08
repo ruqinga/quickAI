@@ -464,6 +464,10 @@ class WebChatWindow extends WebAiWindow {
             this.pendingShot := ""
             return
         }
+        if (m["type"] = "mosaic") {
+            this._Mosaic()
+            return
+        }
         if (m["type"] != "send")
             return
         q := m.Get("text", "")
@@ -498,6 +502,27 @@ class WebChatWindow extends WebAiWindow {
     CanSwitch() => !this.busy
 
     OnSwitched() => this.Fresh()
+
+    ; 给待发送的截图打码（MosaicWindow 在 BasketWindows.ahk；间接引用，没包含它的脚本也能加载）
+    _Mosaic() {
+        if !this.pendingShot
+            return
+        b := this.pendingShot.b64
+        DllCall("crypt32\CryptStringToBinaryW", "Str", b, "UInt", 0, "UInt", 1, "Ptr", 0, "UInt*", &n := 0, "Ptr", 0, "Ptr", 0)
+        head := Buffer(Max(n, 24), 0)
+        DllCall("crypt32\CryptStringToBinaryW", "Str", b, "UInt", 0, "UInt", 1, "Ptr", head, "UInt*", &n, "Ptr", 0, "Ptr", 0)
+        big := (off) => (NumGet(head, off, "UChar") << 24) | (NumGet(head, off + 1, "UChar") << 16)
+            | (NumGet(head, off + 2, "UChar") << 8) | NumGet(head, off + 3, "UChar")
+        done := (out) => this._SetShot({b64: out, bytes: StrLen(out) * 3 // 4})   ; 宽高在 PNG 文件头里
+        %"MosaicWindow"%({b64: b, w: big(16), h: big(20)}, this.mx, this.my, done, "用这张")
+    }
+
+    _SetShot(shot) {
+        if !this.gui
+            return
+        this.pendingShot := shot
+        this.Post(Map("type", "attachment", "src", "data:image/png;base64," shot.b64))
+    }
 
     _Snip() {
         if this.busy

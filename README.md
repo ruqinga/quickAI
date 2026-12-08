@@ -83,6 +83,19 @@ CLI 路径（`ClaudePath` / `CodexPath`）留空时自动检测，顺序是：PA
 - 界面风格：Apple（取自 `style-preview.html` 的 01 方案）。结果/聊天窗口用 WebView2 渲染（Win11 自带运行库），页面在 `ui\`，改 `ui\base.css` 可调整配色字号
 - 安全设置：默认用 `--tools ""` 调用，Claude **没有任何工具**，不能读写文件，也不能执行命令
 
+## 资料篮和候选回复
+
+用于“看着这段聊天帮我回一句”。
+
+1. **收集**：在微信、网页邮件里选中文字，轮盘选“加入资料篮”。没有选中文字时会框选截图，然后**打码**（拖动框住名字、头像、号码）再加入。可以连续添加。微信复制出的文字不带发送人和时间，聊天记录建议用截图
+2. **生成**：按 `Ctrl+Alt+R`（或托盘 →“资料篮…”）。先看资料、可删掉某条，回车才发给 AI。当时选中的那句话会带进输入框
+3. **使用**：拟回复 / 补全这句 / 纠错或翻译，给 1–3 条候选，用到资料里的事实时附原话；资料里没有就说没找到。点“贴回”或按 1、2、3 粘贴到原来的输入框，**不会自动发送**；终端里粘贴前先确认
+
+- 资料篮只在内存里，退出 quickAI 就清空；候选不记入对话历史
+- 截图需要能看图的模型（Claude、Codex，或设置里勾了“能看图”的 API）；框进去且没打码的内容会原样发给它
+- 打码后的图替换原图，原图不保留。聊天窗口的待发送截图也有“打码”按钮
+- 快捷键：`actions.ini` 的 `BasketHotkey=`，默认 `^!r`
+
 ## 选中文件和文件夹
 
 在资源管理器或桌面选中文件后打开菜单，处理不了这类内容的功能会变灰。
@@ -250,7 +263,7 @@ lib\ClaudeRunner.ahk     CLI 路径检测（直接查 PATH）与 Claude 报错�
 lib\Windows.ahk          WebView2 不可用时的备用原生窗口
 lib\Config.ahk, Json.ahk 配置读取、JSON 解析
 lib\WebView2\, Promise.ahk, ComVar.ahk   第三方：thqby/ahk2_lib（MIT）；WebView2Loader.dll 来自微软 NuGet 包
-tests\                   quickAI 测试。switchtest / workspacetest / batch2test 先运行 python tests\api_mock.py 18765；updatetest 需联网；real* 调用真实 AI。结果写入同名 _result.txt
+tests\                   quickAI 测试。switchtest / workspacetest / batch2test / batch3test 先运行 python tests\api_mock.py 18765；updatetest 需联网；real* 调用真实 AI。结果写入同名 _result.txt
 ```
 
 ## 引擎：本地 agent 与 API

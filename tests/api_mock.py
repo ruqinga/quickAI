@@ -20,6 +20,14 @@ class H(BaseHTTPRequestHandler):
             last = ' + '.join('图片' if x['type'] == 'image_url' else x['text'] for x in last)
         shown = last[:80] if len(last) <= 200 else last[:60].replace(chr(10), ' ') + f'…（共 {len(last)} 字）'
         reply = f"【quickAI测试·假接口】第{n_user}轮：收到「{shown}」，model={body['model']}，stream={body['stream']}"
+        asked = body['messages'][-1]['content']
+        asked = ''.join(x.get('text', '') for x in asked) if isinstance(asked, list) else asked
+        if '===' in asked:   # 资料篮的候选请求：返回固定内容
+            if '查不到' in asked:
+                reply = '没找到：【quickAI测试】资料里没有聚餐日期'
+            else:
+                reply = chr(10).join(['===', '【quickAI测试】周五下午三点见。', '依据：「周五下午三点开会」（资料 1）',
+                                      '===', '【quickAI测试】好的，周五见。', ''])
         self.send_response(200); self.send_header('Content-Type', 'text/event-stream'); self.end_headers()
         for i in range(0, len(reply), 4):
             chunk = {"choices": [{"delta": {"content": reply[i:i+4]}}]}

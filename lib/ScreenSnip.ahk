@@ -15,7 +15,7 @@ class ScreenSnip {
         onCur := (wp, lp, msg, h) => (h = hwnd ? (DllCall("SetCursor", "Ptr", cross), 1) : "")
         OnMessage(0x20, onCur)   ; WM_SETCURSOR
         DllCall("SetCursor", "Ptr", cross)
-        tip := "拖动鼠标框选要翻译的区域 · Esc 取消"
+        tip := "拖动鼠标框选区域 · Esc 取消"
         ToolTip(tip)
 
         x1 := y1 := x2 := y2 := 0, ok := false

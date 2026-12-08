@@ -74,7 +74,7 @@
   <div id="log" class="scroll selectable"></div>
   <div id="drop" hidden>松开鼠标，添加文件<small>基于文件内容讨论 · 文本、代码、PDF、Word、PPT、Excel、图片</small></div>
   <div class="composer">
-    <div id="attachment" class="attachment" hidden><img alt="待发送截图"><button class="btn" id="remove-image">移除截图</button></div>
+    <div id="attachment" class="attachment" hidden><img alt="待发送截图"><button class="btn" id="mosaic">打码</button> <button class="btn" id="remove-image">移除截图</button></div>
     <div id="files" class="file-chips" hidden></div>
     <textarea id="input" placeholder="问点什么…" aria-label="输入问题"></textarea>
     <div class="composer-bottom">
@@ -355,6 +355,7 @@
   });
   input.addEventListener('input', autoGrow);
   $('snip').onclick = () => { if (!busy) host.send('snip'); };
+  $('mosaic').onclick = () => { if (!busy) host.send('mosaic'); };
   $('remove-image').onclick = () => { attachment = ''; $('attachment').hidden = true; $('attachment').querySelector('img').removeAttribute('src'); host.send('removeImage'); reportSize(); };
   document.addEventListener('keydown', e => { if (e.ctrlKey && e.shiftKey && e.code === 'KeyS') { e.preventDefault(); $('snip').click(); } });
   $('send').onclick = () => send();
