@@ -19,7 +19,7 @@ CoordMode "Mouse", "Screen"
 #Include lib\ScreenSnip.ahk
 #Include lib\FileActions.ahk
 #Include lib\Snippets.ahk
-#Include lib\Keep.ahk
+#Include features\library\library.ahk
 #Include lib\SlideMenu.ahk
 #Include lib\RadialMenu.ahk
 
@@ -134,8 +134,7 @@ class QuickAIApp {
         this.UpdateProviderMenu()
         this.ApplyHotkeys()
         Snippets.Start(cfg.snippets, cfg.excludeExe)
-        Library.enabled := cfg.library
-        Library.dir := cfg.libraryDir != "" ? cfg.libraryDir : DATA_DIR "\library"
+        LibraryFeature.Apply(this, cfg.general, DATA_DIR)
         this.ApplyWarm()
         msg := "已启动（" EngineLabel(cfg.provider) "），加载了 " cfg.actions.Length " 个动作。长按右键即可使用。"
         problem := this.EngineProblem(cfg.provider)
@@ -188,47 +187,6 @@ class QuickAIApp {
             catch as e
                 TrayTip("快捷键 " this.keyHotkey " 无效：" e.Message, APP_NAME)
         }
-        if (this.HasOwnProp("keepKey") && this.keepKey != "")
-            try Hotkey(this.keepKey, "Off")
-        this.keepKey := this.cfg.keepHotkey
-        if (this.keepKey != "") {
-            try Hotkey(this.keepKey, (*) => this.OnKeepHotkey(), "On")
-            catch as e
-                TrayTip("快捷键 " this.keepKey " 无效：" e.Message, APP_NAME)
-        }
-    }
-
-    ; 资料库快捷键：选中的文字直接记下，没选中则截图打码后记下
-    OnKeepHotkey() {
-        target := WinExist("A")
-        MouseGetPos(&mx, &my)
-        exe := ""
-        try exe := WinGetProcessName("ahk_id " target)
-        KeyWait("Ctrl"), KeyWait("Alt")
-        selected := ""
-        if !(exe ~= "i)^(WindowsTerminal|OpenConsole|conhost|cmd|powershell|pwsh|mintty|wezterm-gui|alacritty|putty|bash|wsl)\.exe$") {
-            saved := ClipSave()   ; 终端里 Ctrl+C 会中断正在运行的命令，所以不发
-            if (IsObject(saved) && ClipSet("")) {
-                Send("^c")
-                if ClipWait(0.4)
-                    try selected := A_Clipboard
-                ClipSet(saved)
-            }
-        }
-        this.Keep(selected, RegExReplace(exe, "i)\.exe$"), mx, my)
-    }
-
-    Keep(text, source, mx, my) {
-        if !this.useWeb {
-            MsgBox("资料库需要 Microsoft Edge WebView2 Runtime。", APP_NAME)
-            return
-        }
-        KeepCapture(this, text, source, mx, my)
-    }
-
-    OpenLibrary() {
-        DirCreate(Library.dir)
-        Run('explorer.exe "' Library.dir '"')
     }
 
     OnKeyHotkey() {
@@ -438,9 +396,7 @@ class QuickAIApp {
             return
         }
         if (a.type = "keep") {
-            source := ""
-            try source := RegExReplace(WinGetProcessName("A"), "i)\.exe$")
-            this.Keep(text, source, mx, my)
+            LibraryFeature.Run(this, text, mx, my)
             return
         }
         if (a.type = "command") {
@@ -675,7 +631,7 @@ class QuickAIApp {
         t := A_TrayMenu
         t.Delete()
         t.Add("工作窗口", (*) => this.ShowWorkspace())
-        t.Add("打开资料库", (*) => this.OpenLibrary())
+        t.Add("打开资料库", (*) => LibraryFeature.OpenFolder())
         t.Add("设置…", (*) => this.ShowSettings())
         t.Add("缩写替换…", (*) => (Snippets.EnsureFile(), Run('notepad.exe "' Snippets.file '"')))
         t.Add()

@@ -11,7 +11,7 @@ Persistent
 #Include ..\lib\WebWindows.ahk
 #Include ..\lib\CodexSession.ahk
 #Include ..\lib\ScreenSnip.ahk
-#Include ..\lib\Keep.ahk
+#Include ..\features\library\library.ahk
 
 TestStart(A_ScriptDir "\reallibrarytest_result.txt", "用真实的 Claude 记录和查询资料库（消耗少量额度）")
 OnError(TestCrash)
@@ -35,6 +35,7 @@ class StubApp {
         c := this.Clone(), c.cfg := this.cfg.Clone()
         return c
     }
+    useWeb := true
     AllEngines() => ["claude"]
     EngineProblem(id) => ""
     ArgsFor(a) => Trim(this.cfg.extraArgs " " a.args)
@@ -54,9 +55,9 @@ Merge() {
     return ""
 }
 Keep(text) {
-    KeepCapture(app, text, "Weixin", 300, 300)
+    LibraryFeature.Capture(app, text, "Weixin", 300, 300)
     end := A_TickCount + 90000
-    while ((Keeper.busy || Keeper.queue.Length) && A_TickCount < end)
+    while ((Keeper.busy || Keeper.queue.Length) && !Keeper.pending && A_TickCount < end)
         Sleep(200)
 }
 Dump() {
@@ -64,10 +65,10 @@ Dump() {
         W("   记录：" n.title " ｜ " n.summary " ｜ 标签 " Library.Join(n.tags, "、") " ｜ 检索词 " Library.Join(n.keywords, "、"))
 }
 Ask(question) {
-    refs := Library.Search(question)
+    refs := LibrarySearch.Search(question)
     sess := app.NewSession({args: ""})
     result := {done: false, text: ""}
-    sess.Ask((refs.Length ? Library.Context(refs) : "") question, 90, (*) => 0
+    sess.Ask((refs.Length ? LibraryRecall.Context(refs) : "") question, 90, (*) => 0
         , (r) => (result.text := r.ok ? r.text : "出错", result.done := true))
     end := A_TickCount + 90000
     while (!result.done && A_TickCount < end)
@@ -112,6 +113,30 @@ Main() {
     Section("回复别人时自动调取", "补上改期后的时间地点")
     r := Ask("朋友问我周末那个饭局到底哪天、在哪，帮我回一句")
     Check("回复", "含周日和老地方", InStr(r, "周日") && InStr(r, "老地方"))
+    Section("分三次补充同一件事", "并进同一条，最后能说出全貌")
+    Library.dir := box "\trip"
+    Keep("阿李（quickAI测试）：下周六去海边玩，早上八点在车站集合")
+    Accept()
+    Keep("阿李（quickAI测试）：对了，记得带泳衣和防晒霜")
+    Accept()
+    Keep("阿李（quickAI测试）：车费每人 15 欧，上车前给我")
+    Accept()
+    Dump()
+    Check("记录数", "三次补充合成 1 条", Library.All().Length = 1)
+    r := Ask("去海边那事整个是什么安排？")
+    Check("全貌", "时间、地点、要带的、费用都在", InStr(r, "八点") + InStr(r, "车站") + InStr(r, "泳衣") + InStr(r, "防晒") > 0 && InStr(r, "车站") && InStr(r, "泳衣") && InStr(r, "15"))
     TestEnd()
+}
+; 弹出更新窗口就照建议的版本更新
+Accept() {
+    if !(dlg := Keeper.pending) {
+        W("   （没有弹窗：" said[said.Length] "）")
+        return
+    }
+    W("   弹窗建议：" StrReplace(dlg.fresh.summary, "`n", " / "))
+    dlg.decided := true
+    dlg.Close()
+    Keeper.Resolve("replace", dlg.target, dlg.fresh, dlg.record, dlg.fresh.summary)
+    Sleep(300)
 }
 SetTimer(Main, -200)

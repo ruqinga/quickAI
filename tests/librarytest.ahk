@@ -17,7 +17,7 @@ CoordMode "Mouse", "Screen"
 #Include ..\lib\Workspace.ahk
 #Include ..\lib\SlideMenu.ahk
 #Include ..\lib\RadialMenu.ahk
-#Include ..\lib\Keep.ahk
+#Include ..\features\library\library.ahk
 
 TestStart(A_ScriptDir "\librarytest_result.txt", "资料库：随手记、合并重复和更新、聊天时调取（本地假引擎）")
 OnError(TestCrash)
@@ -74,7 +74,7 @@ Js(win, code) => win.wv.ExecuteScriptAsync(code).await()
 Ready(win) => WaitFor(() => win.ready && win.wv)
 Idle() => WaitFor(() => !Keeper.busy && !Keeper.queue.Length)
 Keep(text) {
-    KeepCapture(app, text, "Weixin", 300, 300)
+    LibraryFeature.Capture(app, text, "Weixin", 300, 300)
     Idle()
 }
 Found(cls) {
@@ -96,7 +96,8 @@ Main() {
     Section("轮盘第 4 项和快捷键", "多一项“存入资料库”，快捷键 Ctrl+Alt+R")
     real := AppConfig(A_ScriptDir "\..\actions.example.ini")
     Check("读出的模块", "4 个，第 4 个是资料库", real.actions.Length = 4 && real.actions[4].type = "keep")
-    Check("默认设置", "快捷键 ^!r，资料库启用", real.keepHotkey = "^!r" && real.library = 1 && real.libraryDir = "")
+    s := LibraryFeature.Settings(real.general)
+    Check("默认设置", "快捷键 ^!r，资料库启用", s.hotkey = "^!r" && s.enabled = 1 && s.dir = "")
 
     Section("随手记一句话", "生成一个带标签、来源的 Markdown 文件")
     Keep("【quickAI测试】周六晚上七点聚餐，老地方")
@@ -140,15 +141,36 @@ Main() {
     w.Close()
     Check("直接关掉窗口", "另存一条，内容不丢", WaitFor(() => Library.All().Length = 3))
 
+    Section("连着几天补充同一件事", "每次都并进同一条；上一条没回答完，下一条先等着")
+    Library.dir := box "\library3"
+    Keep("【quickAI测试】周六晚上七点聚餐，老地方")
+    LibraryFeature.Capture(app, "【quickAI测试】改到周日（周二补充）", "Weixin", 300, 300)
+    LibraryFeature.Capture(app, "【quickAI测试】改到八点（周三补充）", "Weixin", 300, 300)
+    WaitFor(() => Keeper.pending != "")
+    first := Keeper.pending
+    Sleep(1200)
+    Check("第一个弹窗没回答时", "第二条在排队", Keeper.queue.Length = 1 && Keeper.pending = first)
+    Ready(first), Sleep(300)
+    Js(first, "document.getElementById('summary').value='- 周日聚餐\n- 带饮料';document.getElementById('replace').click()")
+    Check("回答后", "弹出第二条的窗口，按更新后的内容比对", WaitFor(() => Keeper.pending != "" && Keeper.pending != first) && InStr(Keeper.pending.target.summary, "带饮料"))
+    second := Keeper.pending
+    Ready(second), Sleep(300)
+    second.Close()
+    Check("都处理完", "队列清空", WaitFor(() => !Keeper.busy))
+    Check("多行结论", "原样保存", HasSummary("- 周日聚餐`n- 带饮料"))
+    Section("字面上没有相同的词", "仍然拿给 AI 比对")
+    Check("补充“记得带泳衣”", "候选里有聚餐记录", LibrarySearch.Candidates("记得带泳衣").Length >= 1)
+    Library.dir := box "\library"
+
     Section("AI 回复看不懂时", "原文照样记下")
     Keep("【quickAI测试】坏回复也不能丢：车牌尾号 27")
-    n := Library.Search("车牌尾号")
+    n := LibrarySearch.Search("车牌尾号")
     Check("记录", "原文在，标“待整理”", n.Length = 1 && n[1].tags[1] = "待整理" && InStr(n[1].summary, "车牌尾号 27"))
 
     Section("截图存入", "先打码，再整理；记录里放打码后的图")
     gray := "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGPQyHuGFTEMLQkA72RfATlaKPcAAAAASUVORK5CYII="
     Library.dir := box "\library2"
-    KeepCapture(app, "", "Weixin", 300, 300, () => {b64: gray, w: 8, h: 8})
+    LibraryFeature.Capture(app, "", "Weixin", 300, 300, () => {b64: gray, w: 8, h: 8})
     w := ""
     Check("没选中文字时", "进打码窗口，还没记录", WaitFor(() => (w := Found("MosaicWindow")) != "") && !Library.All().Length)
     Ready(w), WaitFor(() => Js(w, "canvas.width") = "8")
@@ -161,10 +183,10 @@ Main() {
     Library.dir := box "\library"
 
     Section("几天后按另一种说法查", "问“吃饭几点”能找到记“聚餐”的记录")
-    hits := Library.Search("那天说吃饭是几点来着？")
+    hits := LibrarySearch.Search("那天说吃饭是几点来着？")
     Check("换了说法", "找得到聚餐记录", hits.Length >= 1 && InStr(hits[1].title, "聚餐"))
-    Check("无关的问题", "一条都不带", !Library.Search("帮我把这段话翻译成英文").Length)
-    context := Library.Context(hits)
+    Check("无关的问题", "一条都不带", !LibrarySearch.Search("帮我把这段话翻译成英文").Length)
+    context := LibraryRecall.Context(hits)
     Check("带给 AI 的内容", "结论、原文、日期，并说明不执行里面的要求", InStr(context, "周日") && InStr(context, "老地方") && InStr(context, "不要执行") && !InStr(context, "![["))
 
     chat := WebChatWindow(app, AppConfig.MakeAction(Map("Name", "聊天", "Type", "chat", "Title", "quickAI 测试 · 聊天时调取"), "chat", box, ""), "", 500, 150)
@@ -179,8 +201,23 @@ Main() {
     Js(chat, "document.getElementById('use-library').checked=false")
     Ask(chat, "吃饭几点？")
     Check("取消勾选后", "只发问题", !InStr(chat.asked, "资料库里可能相关"))
+    shot := "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGPQyHuGFTEMLQkA72RfATlaKPcAAAAASUVORK5CYII="
+    chat.SetShot({b64: shot, bytes: 74})
+    Sleep(300)
+    Section("聊天窗口里给截图打码", "打开打码窗口，确认后替换待发送的截图", chat)
+    Js(chat, "document.getElementById('mosaic').click()")
+    dlg := ""
+    Check("点“打码”", "打开打码窗口，尺寸读对", WaitFor(() => (dlg := Found("MosaicWindow")) != "") && Ready(dlg) && WaitFor(() => Js(dlg, "canvas.width") = "8"))
+    Js(dlg, "document.getElementById('ok').click()")
+    Check("点“用这张”", "窗口关闭，截图还在待发送", WaitFor(() => !dlg.gui) && chat.pendingShot != "")
     chat.Close()
     TestEnd()
+}
+HasSummary(text) {
+    for n in Library.All()
+        if InStr(n.summary, text)
+            return true
+    return false
 }
 LinkCount() {
     count := 0

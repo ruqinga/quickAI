@@ -47,10 +47,6 @@
   .chip button:hover { color: #b42318; }
   .user .file-chips { margin-bottom: 6px; }
   .user .chip { background: #ffffffaa; }
-  .use-library { display: flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; }
-  .use-library[hidden] { display: none; }
-  .refs { margin: -8px 0 14px; text-align: right; font-size: 11px; color: var(--sub); }
-  .refs button { border: 0; background: none; color: var(--accent); padding: 0 0 0 8px; font-size: 11px; }
   #drop { position: fixed; inset: 8px; z-index: 50; border: 2px dashed #007aff88; border-radius: 14px; background: #f5f9ffee;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: #0a5bd3; font-size: 15px; font-weight: 600; pointer-events: none; }
   #drop[hidden] { display: none; }
@@ -84,7 +80,6 @@
     <div class="composer-bottom">
       <span><span class="key">Enter</span> 发送 · <span class="key">Shift</span>+<span class="key">Enter</span> 换行</span>
       <span class="spacer"></span>
-      <label class="use-library" id="library" hidden title="提问时先查资料库，把相关记录一起发给 AI"><input type="checkbox" id="use-library" checked>资料库</label>
       <button class="btn" id="snip" title="框选截图 (Ctrl+Shift+S)">✂ 截图</button>
       <button class="btn primary" id="send">发送 ↑</button>
     </div>
@@ -240,8 +235,7 @@
     input.value = ''; autoGrow();
     wait();
     const shown = label || q;
-    host.send('send', { text: payload, shown: ready.length ? shown + '\n📄 ' + ready.map(f => f.name).join('、') : shown,
-      library: !$('library').hidden && $('use-library').checked ? 1 : 0 });
+    host.send('send', { ...Object.assign({}, ...window.sendExtras.map(f => f())), text: payload, shown: ready.length ? shown + '\n📄 ' + ready.map(f => f.name).join('、') : shown });
     window.refreshPanel?.();
   }
 
@@ -280,6 +274,7 @@
     input.focus();
   }
 
+  window.sendExtras = [];   // 扩展脚本给“发送”附带字段
   host.on(m => {
     if (m.type === 'init') {
       window.engineLabel = m.engine || 'Claude';
@@ -344,20 +339,6 @@
       $('expand').hidden = !m.on || location.hash === '#workspace';
     } else if (m.type === 'load') {
       showConversation(m);
-    } else if (m.type === 'library') {
-      $('library').hidden = !m.on;
-    } else if (m.type === 'refs') {
-      const asked = [...log.querySelectorAll('.user')].pop();
-      const box = document.createElement('div');
-      box.className = 'refs'; box.textContent = '📚 参考了资料库：';
-      m.titles.forEach((t, i) => {
-        const b = document.createElement('button');
-        b.textContent = t; b.title = '打开这条记录';
-        b.onclick = () => host.send('openNote', { i: i + 1 });
-        box.append(b);
-      });
-      asked?.after(box);
-      reportSize();
     } else if (m.type === 'attachment') {
       attachment = m.src; $('attachment').hidden = false; $('attachment').querySelector('img').src = m.src; reportSize();
     } else if (m.type === 'files') {
@@ -382,6 +363,7 @@
   $('expand').onclick = () => { if (!busy) host.send('expand'); };
 </script>
 <script src="workspace.js"></script>
+<script src="library-chat.js"></script>
 <script>
   host.send('ready');
 </script>

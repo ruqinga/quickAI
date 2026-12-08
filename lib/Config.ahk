@@ -26,6 +26,7 @@ class AppConfig {
         }
 
         g := data.Has("General") ? data["General"] : Map()
+        this.general := g   ; 各功能（features\…）自己读自己的设置
         get := (k, d) => (g.Has(k) && g[k] != "") ? g[k] : d
         this.provider := get("Provider", "claude")
         if (StrLower(this.provider) = "deepseek")   ; 旧写法
@@ -67,9 +68,6 @@ class AppConfig {
         this.warm := Integer(get("Warm", 1))
         this.warmRecycleMin := Integer(get("WarmRecycleMin", 30))
         this.keyHotkey := g.Has("KeyHotkey") ? g["KeyHotkey"] : "^!q"   ; 留空 = 不启用
-        this.keepHotkey := g.Has("KeepHotkey") ? g["KeepHotkey"] : "^!r"   ; 存入资料库；留空 = 不启用
-        this.library := Integer(get("Library", 1))
-        this.libraryDir := get("LibraryDir", "")    ; 空 = %LOCALAPPDATA%\quickAI\library
         this.excludeExe := []
         for e in StrSplit(get("ExcludeExe", ""), ",")
             if (Trim(e) != "")

@@ -3,7 +3,7 @@
 #Include ClaudeStream.ahk
 #Include EngineSwitch.ahk
 #Include Files.ahk
-#Include Library.ahk
+#Include ChatPlugins.ahk
 
 ; ---------- 每显示器 DPI ----------
 ; 让本线程创建的窗口按“每显示器 DPI（v2）”工作：坐标、尺寸都是真实像素，
@@ -408,7 +408,7 @@ class WebChatWindow extends WebAiWindow {
             , "context", this.contextPending ? SubStr(Trim(selText, " `t`r`n"), 1, 20000) : ""))
         this.LoadApiModels()
         this.Post(Map("type", "history", "on", History.On() && app.cfg.saveHistory ? 1 : 0))
-        this.Post(Map("type", "library", "on", Library.On() ? 1 : 0))
+        ChatPlugins.Init(this)
     }
 
     HistoryType() => this.HasOwnProp("historyKind") ? this.historyKind : "chat"
@@ -466,16 +466,8 @@ class WebChatWindow extends WebAiWindow {
             this.pendingShot := ""
             return
         }
-        if (m["type"] = "openNote") {
-            i := m.Get("i", 0)
-            if (this.HasOwnProp("refs") && i >= 1 && i <= this.refs.Length && FileExist(this.refs[i].path))
-                Run('notepad.exe "' this.refs[i].path '"')
+        if ChatPlugins.OnMessage(this, m)
             return
-        }
-        if (m["type"] = "mosaic") {
-            this._Mosaic()
-            return
-        }
         if (m["type"] != "send")
             return
         q := m.Get("text", "")
@@ -484,17 +476,7 @@ class WebChatWindow extends WebAiWindow {
                 , Map("text", this.selText, "input", q))
         else
             msg := q
-        refs := []
-        if (m.Get("library", 0) && Library.On())
-            refs := this._Related(m.Get("shown", q))
-        if refs.Length {
-            msg := Library.Context(refs) msg
-            this.refs := refs
-            titles := []
-            for n in refs
-                titles.Push(n.title)
-            this.Post(Map("type", "refs", "titles", titles))
-        }
+        msg := ChatPlugins.BeforeSend(this, msg, m)
         if this.pendingShot {
             msg := [Map("type", "image", "source", Map("type", "base64", "media_type", "image/png", "data", this.pendingShot.b64)), Map("type", "text", "text", msg)]
             this.pendingShot := ""
@@ -522,32 +504,7 @@ class WebChatWindow extends WebAiWindow {
 
     OnSwitched() => this.Fresh()
 
-    ; 资料库里和这一问有关的记录：看问题本身、引用的内容，以及待发送截图里的文字
-    _Related(question) {
-        query := question
-        if this.contextPending
-            query .= "`n" SubStr(this.selText, 1, 4000)
-        if this.pendingShot
-            try query .= "`n" WinOcr.FromBase64(this.pendingShot.b64)
-        try return Library.Search(query)
-        return []
-    }
-
-    ; 给待发送的截图打码（MosaicWindow 在 Keep.ahk；间接引用，没包含它的脚本也能加载）
-    _Mosaic() {
-        if !this.pendingShot
-            return
-        b := this.pendingShot.b64
-        DllCall("crypt32\CryptStringToBinaryW", "Str", b, "UInt", 0, "UInt", 1, "Ptr", 0, "UInt*", &n := 0, "Ptr", 0, "Ptr", 0)
-        head := Buffer(Max(n, 24), 0)
-        DllCall("crypt32\CryptStringToBinaryW", "Str", b, "UInt", 0, "UInt", 1, "Ptr", head, "UInt*", &n, "Ptr", 0, "Ptr", 0)
-        big := (off) => (NumGet(head, off, "UChar") << 24) | (NumGet(head, off + 1, "UChar") << 16)
-            | (NumGet(head, off + 2, "UChar") << 8) | NumGet(head, off + 3, "UChar")
-        done := (out) => this._SetShot({b64: out, bytes: StrLen(out) * 3 // 4})   ; 宽高在 PNG 文件头里
-        %"MosaicWindow"%({b64: b, w: big(16), h: big(20)}, this.mx, this.my, done, "用这张")
-    }
-
-    _SetShot(shot) {
+    SetShot(shot) {
         if !this.gui
             return
         this.pendingShot := shot

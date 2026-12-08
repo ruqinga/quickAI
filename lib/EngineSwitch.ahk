@@ -1,4 +1,4 @@
-; 窗口内切换引擎：只改本窗口（app 是开窗时的快照），全局默认引擎不变。
+﻿; 窗口内切换引擎：只改本窗口（app 是开窗时的快照），全局默认引擎不变。
 ; 新引擎没有之前的会话，所以本窗口记下问答，切换后的第一次提问把记录一起发过去。
 #Include WinOcr.ahk
 #Include History.ahk
@@ -72,7 +72,7 @@ class WebAiWindow extends WebWindow {
     SaveTurn(sent, reply) {
         if (!History.On() || !this.app.cfg.saveHistory)
             return
-        turn := Map("user", this.shown, "context", this.shownContext, "sent", Library.Strip(WebAiWindow.PlainText(sent))
+        turn := Map("user", this.shown, "context", this.shownContext, "sent", ChatPlugins.ForHistory(WebAiWindow.PlainText(sent))
             , "reply", reply, "engine", this.EngineName())
         fresh := this.convId = ""
         this.convId := History.Append(this.convId, this.HistoryType(), turn, this.regenerating)
