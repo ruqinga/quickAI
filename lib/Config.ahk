@@ -59,6 +59,7 @@ class AppConfig {
         this.extraArgs := get("ExtraArgs", '--tools "" --safe-mode --model sonnet')
         this.fontSize := Integer(get("FontSize", 10))
         this.snippets := Integer(get("Snippets", 1))   ; 缩写替换
+        this.debug := Integer(get("Debug", 0))         ; 调试模式：记录排查用的日志
         this.saveHistory := Integer(get("SaveHistory", 1))
         this.autoClassify := Integer(get("AutoClassify", 1))
         this.claudeModels := get("ClaudeModels", "sonnet,opus,haiku")   ; 窗口里 Claude 可选的模型

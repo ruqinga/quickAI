@@ -23,6 +23,7 @@ CoordMode "Mouse", "Screen"
 #Include lib\RadialMenu.ahk
 
 global APP_NAME := "quickAI"
+global DEBUG_ITEM := "调试模式（记录轮盘读到了什么）"
 global WARM_ITEM := "预热加速（当前本地 agent 常驻后台，更快）"
 global DATA_DIR := EnvGet("LOCALAPPDATA") "\quickAI"
 EnablePerMonitorDpi()   ; 必须在创建任何窗口之前
@@ -49,6 +50,22 @@ EnsureConfig(dir) {
     if !FileExist(p) && FileExist(dir "\actions.example.ini")
         FileCopy(dir "\actions.example.ini", p)
     return p
+}
+
+; 当前剪贴板里有哪些格式（只取名称）
+ClipFormats() {
+    out := "", f := 0
+    if !DllCall("OpenClipboard", "Ptr", A_ScriptHwnd)
+        return "打不开剪贴板"
+    while (f := DllCall("EnumClipboardFormats", "UInt", f)) {
+        name := Buffer(256, 0)
+        n := DllCall("GetClipboardFormatNameW", "UInt", f, "Ptr", name, "Int", 128)
+        out .= (out = "" ? "" : ",") (n ? StrGet(name, "UTF-16") : f)
+        if (A_Index >= 12)
+            break
+    }
+    DllCall("CloseClipboard")
+    return out = "" ? "空" : out
 }
 
 class QuickAIApp {
@@ -106,6 +123,11 @@ class QuickAIApp {
             return
         }
         this.cfg := cfg
+        if cfg.debug {
+            try A_TrayMenu.Check(DEBUG_ITEM)
+        } else {
+            try A_TrayMenu.Uncheck(DEBUG_ITEM)
+        }
         this.claudePath := DetectClaude(cfg.claudePathSetting)
         this.codexPath := DetectCodex(cfg.codexPathSetting)
         this.UpdateProviderMenu()
@@ -227,7 +249,9 @@ class QuickAIApp {
             sm := RadialMenu(acts, x0, y0, mode)   ; 轮盘：按方向选择，中心圈 = 取消
         }
 
-        text := "", idx := 0, ih := "", paths := ""
+        text := "", idx := 0, ih := "", paths := "", seen := ""
+        source := "?"
+        try source := WinGetProcessName("A") " / " WinGetClass("A")
         ; 出任何错都要关掉菜单，否则轮盘会一直停在屏幕上
         try {
             saved := ClipSave()
@@ -262,7 +286,7 @@ class QuickAIApp {
                         clipDone := true
                         sm.SetContext(StrLen(Trim(text, " `t`r`n")), Trim(text, " `t`r`n"))
                     } else if (A_TickCount > deadline) {
-                        clipDone := true
+                        clipDone := true, seen := this.cfg.debug ? ClipFormats() : ""
                         sm.SetContext(0)
                     }
                     if clipDone {
@@ -332,8 +356,29 @@ class QuickAIApp {
                 try ih.Stop()
             try sm.Destroy()
         }
+        this.LogMenu(mode, source, text, paths, seen, idx ? acts[idx].name : "取消")
         if idx
             this.RunAction(acts[idx], text, x0, y0, paths)
+    }
+
+    ; 调试模式下排查“没读到选中内容”用：只记来源程序、读到的类型和扩展名，不记文字、文件名和路径
+    LogMenu(mode, source, text, paths, seen, chosen) {
+        if !this.cfg.debug
+            return
+        got := "什么都没有（剪贴板格式：" (seen = "" ? "未记录" : seen) "）"
+        if paths {
+            exts := ""
+            for p in paths
+                exts .= " " (Files.IsDir(p) ? "文件夹" : "." Files.Ext(p))
+            got := "文件" exts
+        } else if (text != "")
+            got := "文字 " StrLen(text) " 字"
+        try {
+            log := DATA_DIR "\menu.log"
+            if (FileExist(log) && FileGetSize(log) > 200000)
+                FileDelete(log)
+            FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") "  " mode "  " source "  读到：" got "  选择：" chosen "`n", log, "UTF-8")
+        }
     }
 
     RunAction(a, text, mx, my, paths := "") {
@@ -591,6 +636,7 @@ class QuickAIApp {
         t.Add("暂停/启用", (*) => this.TogglePause())
         t.Add(WARM_ITEM, (*) => this.ToggleWarm())
         t.Add("开机自启", (*) => this.ToggleStartup())
+        t.Add(DEBUG_ITEM, (*) => this.ToggleDebug())
         if this.StartupEnabled()
             t.Check("开机自启")
         t.Add("打开说明", (*) => Run('notepad.exe "' A_ScriptDir '\README.md"'))
@@ -598,6 +644,17 @@ class QuickAIApp {
         t.Add()
         t.Add("退出", (*) => ExitApp())
         t.Default := "设置…"
+    }
+
+    ToggleDebug() {
+        on := !this.cfg.debug
+        try this.WriteConfig(Map("Debug", on ? 1 : 0))
+        catch as e {
+            MsgBox("无法保存设置：" e.Message, APP_NAME)
+            return
+        }
+        this.LoadConfig(false)
+        TrayTip(on ? "调试模式已开启，记录在 " DATA_DIR "\menu.log" : "调试模式已关闭", APP_NAME)
     }
 
     CheckUpdate() {
