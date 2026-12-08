@@ -1,21 +1,23 @@
 ﻿; 把新收到的内容整理进资料库：交给 AI 判断是新的 / 重复 / 有改动或补充，有改动时先问用户。
-; 要改归类规则只改这个文件里的 Prompt。页面：ui\merge.html
+; 要改归类规则只改这个文件里的 Prompt；询问用户的对话在 Confirm.ahk。
+; 新记录和重复内容静默处理，只有出错和需要确认时打扰用户。
 
 class Keeper {
     static queue := []
-    static busy := false       ; 包括“正在等用户回答更新窗口”：等答完再整理下一条，否则后一条会按旧内容整合
-    static pending := ""       ; 等回答的 MergeWindow
+    static busy := false       ; 包括“正在等用户回答确认对话”：等答完再整理下一条，否则后一条会按旧内容整合
+    static pending := ""       ; 等回答的 ConfirmWindow
     static sess := ""
+    static app := ""
     static notify := ""        ; 测试时替换；默认在鼠标旁提示
 
-    static Say(text) {
+    static Say(text, ms := 3500) {
         if Keeper.notify {
             fn := Keeper.notify
             fn(text)
             return
         }
         ToolTip(text)
-        SetTimer(() => ToolTip(), -3500)
+        SetTimer(() => ToolTip(), -ms)
     }
 
     ; 一条一条处理，避免两条相近的内容同时进来时各建一份
@@ -25,7 +27,7 @@ class Keeper {
             return
         }
         Keeper.queue.Push({app: app.Snapshot(), entry: entry})
-        Keeper.Say(Keeper.pending ? "收到。先回答弹出的更新窗口，再整理这条" : "收到，正在整理…")
+        Keeper.Say(Keeper.pending ? "✓ 先回答弹出的对话，再整理这条" : "✓", Keeper.pending ? 2500 : 700)
         Keeper.Next()
     }
 
@@ -53,6 +55,7 @@ class Keeper {
                 , Map("type", "text", "text", Keeper.Prompt("", candidates, true))]
         else
             content := Keeper.Prompt(entry.b64 != "" ? ocr : entry.text, candidates, false)
+        Keeper.app := app
         Keeper.sess := app.NewSession({args: ""})
         Keeper.sess.Ask(content, app.cfg.timeoutSec, (*) => 0, (r) => Keeper.Done(entry, ocr, candidates, r))
     }
@@ -102,21 +105,20 @@ class Keeper {
         }
         if (info.action = "duplicate" && target) {
             Library.AddSource(Library.Load(target.path), record)
-            Keeper.Say("记过了，已在“" target.title "”下添了一条来源")
             return
         }
         fresh := {title: info.title != "" ? info.title : SubStr(original, 1, 20), summary: info.summary != "" ? info.summary : original
             , tags: info.tags, keywords: info.keywords, related: links}
         if (info.action = "update" && target) {
-            Keeper.pending := MergeWindow(target, fresh, record)
+            fresh.question := info.question
+            Keeper.pending := ConfirmWindow(Keeper.app, target, fresh, record)
             return
         }
         note := Library.Create(fresh)
         Library.AddSource(note, record)
-        Keeper.Say("已记下：" note.title)
     }
 
-    ; 用户对“有更新”的决定
+    ; 用户在确认对话里的决定
     static Resolve(how, target, fresh, record, summary) {
         try Keeper._Resolve(how, target, fresh, record, summary)
         catch as e
@@ -126,10 +128,8 @@ class Keeper {
     }
 
     static _Resolve(how, target, fresh, record, summary) {
-        if (how = "skip") {
-            Keeper.Say("没有记录")
+        if (how = "skip")
             return
-        }
         if (summary = "")
             summary := fresh.summary
         if (how = "replace" && FileExist(target.path)) {
@@ -144,7 +144,6 @@ class Keeper {
                         note.%key%.Push(item)
             }
             Library.AddSource(note, record)
-            Keeper.Say("已更新：" note.title)
             return
         }
         ; 另存一条，和原来的互相能找到
@@ -152,7 +151,6 @@ class Keeper {
         fresh.related.Push(target.title)
         note := Library.Create(fresh)
         Library.AddSource(note, record)
-        Keeper.Say("另存为：" note.title)
     }
 
     ; ---------- 整理新收到的内容 ----------
@@ -165,11 +163,13 @@ class Keeper {
             p .= "- id=" n.id " ｜ " n.title " ｜ 更新于 " n.updated " ｜ " SubStr(StrReplace(n.summary, "`n", " "), 1, 800) "`n"
         p .= "`n只输出一个 JSON 对象，不要其它文字：`n"
             . '{"action":"new|duplicate|update","target":"已有记录的id","title":"12字以内的标题","summary":"结论",'
-            . '"tags":["标签"],"keywords":["检索词"],"related":["相关记录的id"]' (hasImage ? ',"original":"截图里的文字"' : "") '}`n'
+            . '"tags":["标签"],"keywords":["检索词"],"related":["相关记录的id"],"question":"update 时问我的话"' (hasImage ? ',"original":"截图里的文字"' : "") '}`n'
             . "- duplicate：和某条已有记录说的是同一件事，没有新信息。target 填它的 id。`n"
             . "- update：给某条已有记录的同一件事做了改动或补充（时间改了、多了要带的东西等）。字面上没有相同的词也算，只要看得出说的是同一件事；"
             . "拿不准是不是同一件事就选 new。target 填它的 id。summary 写整合后的完整结论：原结论里仍然有效的内容一条都不能丢；涉及多个方面时每行一条，以“- ”开头。`n"
             . "- new：其它情况。target 留空。`n"
+            . "- question：只在 update 时写。用口语对我说一两句：上次是什么时候记的什么、这次变了什么或多了什么，最后问要不要这样改。"
+            . "例如：你上次（周一）记的是周六同事聚餐，这次说改到周日，要改成周日吗？`n"
             . "- summary 只写内容里有的事实；“明天”“周六”换算成具体日期。`n"
             . "- tags 2 到 5 个（主题、人名）。keywords 5 到 12 个，要包含以后提问时可能换用的说法（如聚餐：吃饭、饭局、晚饭）。`n"
         if hasImage
@@ -191,36 +191,12 @@ class Keeper {
             return ""
         list := key => (m.Has(key) && m[key] is Array) ? m[key] : []
         str := key => (m.Has(key) && !IsObject(m[key])) ? Trim(String(m[key]), " `t`r`n") : ""
-        info := {action: str("action"), target: str("target"), title: str("title"), summary: str("summary"), original: str("original")
+        info := {action: str("action"), target: str("target"), title: str("title"), summary: str("summary"), original: str("original"), question: str("question")
             , tags: [], keywords: [], related: list("related")}
         for key in ["tags", "keywords"]
             for item in list(key)
                 if (!IsObject(item) && Trim(item) != "")
                     info.%key%.Push(RegExReplace(Trim(item), "[,，\[\]`r`n]+", " "))
         return info.summary = "" && info.action != "duplicate" ? "" : info
-    }
-}
-
-class MergeWindow extends WebWindow {
-    __New(target, fresh, record) {
-        this.target := target, this.fresh := fresh, this.record := record, this.decided := false
-        MouseGetPos(&mx, &my)
-        super.__New("merge.html", WebWindow.WIDTH, 580, mx, my, "资料库有更新")
-        this.Post(Map("type", "init", "title", target.title, "old", target.summary, "updated", target.updated
-            , "incoming", SubStr(record.text, 1, 2000), "summary", fresh.summary))
-    }
-
-    OnMessage(m) {
-        if (m["type"] != "choose")
-            return
-        this.decided := true
-        this.Close()
-        Keeper.Resolve(m.Get("how", "separate"), this.target, this.fresh, this.record, Trim(m.Get("summary", ""), " `t`r`n"))
-    }
-
-    ; 没做选择就关掉：另存一条，原记录不动，内容也不丢
-    OnClose() {
-        if !this.decided
-            Keeper.Resolve("separate", this.target, this.fresh, this.record, this.fresh.summary)
     }
 }

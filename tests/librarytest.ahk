@@ -21,7 +21,7 @@ CoordMode "Mouse", "Screen"
 
 TestStart(A_ScriptDir "\librarytest_result.txt", "资料库：随手记、合并重复和更新、聊天时调取（本地假引擎）")
 OnError(TestCrash)
-SetTimer(() => (W("TIMEOUT"), ExitApp(1)), -120000)
+SetTimer(() => (W("TIMEOUT"), ExitApp(1)), -280000)
 
 EnablePerMonitorDpi()
 data := EnvGet("LOCALAPPDATA") "\quickAI"
@@ -79,7 +79,7 @@ Keep(text) {
 }
 Found(cls) {
     for hwnd, w in WebWindow.byHwnd
-        if (Type(w) = cls && w.gui)
+        if (Type(w) = cls && w.gui && !(w.HasOwnProp("decided") && w.decided))
             return w
     return ""
 }
@@ -106,7 +106,7 @@ Main() {
     n := all[1]
     Check("内容", "标题、结论、标签、检索词都在", InStr(n.title, "周末聚餐") && InStr(n.summary, "周六晚上七点") && n.tags.Length = 2 && n.keywords[1] = "吃饭")
     Check("来源", "原话、出处、日期", InStr(n.sources, "> 【quickAI测试】周六晚上七点聚餐") && InStr(n.sources, "Weixin") && InStr(n.sources, FormatTime(, "yyyy-MM-dd")))
-    Check("提示", "说已记下", InStr(said[-1], "已记下"))
+    Check("无打扰", "只闪一个 ✓，没有别的提示", said.Length = 1 && said[1] = "✓" && !Found("ConfirmWindow"))
 
     Section("同一件事又收到一次", "不新建，只添一条来源")
     Keep("【quickAI测试】再说一遍：周六七点聚餐")
@@ -114,30 +114,48 @@ Main() {
     Check("记录数", "还是 1 条", all.Length = 1)
     Check("来源", "两条原话都在", InStr(all[1].sources, "老地方") && InStr(all[1].sources, "再说一遍"))
 
-    Section("时间改了：选覆盖", "弹窗问；覆盖后新结论生效，旧说法保留")
+    Section("时间改了：对话里问", "说明变化、给出新版本、引用上次；点“是的”才改")
     Keep("【quickAI测试】聚餐改到周日了")
     w := ""
-    Check("弹窗", "出现“有更新”窗口", WaitFor(() => (w := Found("MergeWindow")) != ""))
+    Check("对话窗口", "出现", WaitFor(() => (w := Found("ConfirmWindow")) != ""))
     Ready(w), Sleep(500)
-    Check("窗口内容", "原说法和建议的新说法", InStr(Js(w, "document.getElementById('old').textContent"), "周六") && InStr(Js(w, "document.getElementById('summary').value"), "周日"))
-    Check("还没选之前", "原记录不变", InStr(Library.All()[1].summary, "周六"))
-    Snap(w, "merge")
-    Js(w, "document.getElementById('replace').click()")
-    Check("点“覆盖”", "结论改为周日", WaitFor(() => InStr(Library.All()[1].summary, "周日")) && Library.All().Length = 1)
+    Check("AI 的话", "问要不要改，并给出打算记成的样子", InStr(Text(w, ".ai .say"), "要改吗") && InStr(Text(w, ".ai .proposal"), "周日"))
+    Check("引用框", "默认收起", Js(w, "getComputedStyle(document.querySelector('.quote .detail')).display") = '"none"')
+    Js(w, "document.querySelector('.quote').click()")
+    Check("点开引用", "看到上次的内容和记录时间", Js(w, "getComputedStyle(document.querySelector('.quote .detail')).display") = '"block"'
+        && InStr(Text(w, ".quote .detail"), "老地方") && InStr(Text(w, ".quote .detail"), FormatTime(, "yyyy-MM-dd")) && InStr(Text(w, ".quote .detail"), "Weixin"))
+    Check("还没回答时", "原记录不变", InStr(Library.All()[1].summary, "周六"))
+    Js(w, "input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))")
+    Sleep(500)
+    Check("空着按回车", "什么都不发生", !w.decided && !w.busy)
+    Snap(w, "confirm")
+    Js(w, "document.getElementById('yes').click()")
+    Check("点“是的”", "改为周日，仍是 1 条", WaitFor(() => InStr(Library.All()[1].summary, "周日")) && Library.All().Length = 1)
     n := Library.All()[1]
     Check("旧说法", "保留在记录里", InStr(n.history, "周六晚上七点") && InStr(n.sources, "改到周日"))
+    Check("对话里", "回一句并自己关掉", InStr(Text(w, "#log"), "改好了") && WaitFor(() => !w.gui, 6))
 
-    Section("又改了：另存、不记录、直接关掉", "各按选择处理")
-    Keep("【quickAI测试】聚餐改到下周了（另存）")
-    WaitFor(() => (w := Found("MergeWindow")) != ""), Ready(w), Sleep(400)
-    Js(w, "document.getElementById('separate').click()")
-    Check("点“另存一条”", "2 条记录，新的链接到旧的", WaitFor(() => Library.All().Length = 2) && LinkCount() = 1)
-    Keep("【quickAI测试】聚餐改到下月了（不记）")
-    WaitFor(() => (w := Found("MergeWindow")) != ""), Ready(w), Sleep(400)
-    Js(w, "document.getElementById('skip').click()")
-    Check("点“不记录”", "还是 2 条", WaitFor(() => said[-1] = "没有记录") && Library.All().Length = 2)
-    Keep("【quickAI测试】聚餐改到明年了（关掉）")
-    WaitFor(() => (w := Found("MergeWindow")) != ""), Ready(w), Sleep(400)
+    Section("有问题就直接打字", "能追问、能改版本，确认后才记")
+    Keep("【quickAI测试】聚餐改到下周了")
+    w := WaitConfirm()
+    Type_(w, "上次是在哪记的？")
+    Check("追问", "AI 回答，不改记录", WaitFor(() => InStr(Text(w, "#log"), "Weixin 里记的")) && !w.decided)
+    Type_(w, "时间改成八点")
+    Check("提修改", "给出新版本再问一次", WaitFor(() => InStr(Text(w, "#log"), "这样记可以吗")) && InStr(w.proposal, "八点") && !w.decided)
+    Type_(w, "好的")
+    Check("打“好的”", "按八点的版本记下", WaitFor(() => HasSummary("八点")) && Library.All().Length = 1)
+
+    Section("另记、不记、直接关掉", "按我说的处理")
+    Keep("【quickAI测试】聚餐改到下月了")
+    w := WaitConfirm()
+    Type_(w, "不是一件事")
+    Check("说不是一件事", "另记一条并互相链接", WaitFor(() => Library.All().Length = 2) && LinkCount() = 1)
+    Keep("【quickAI测试】聚餐改到明年了")
+    w := WaitConfirm()
+    Type_(w, "不用记")
+    Check("说不用记", "还是 2 条", WaitFor(() => w.decided && !Keeper.busy) && Library.All().Length = 2)
+    Keep("【quickAI测试】聚餐改到后年了")
+    w := WaitConfirm()
     w.Close()
     Check("直接关掉窗口", "另存一条，内容不丢", WaitFor(() => Library.All().Length = 3))
 
@@ -151,7 +169,8 @@ Main() {
     Sleep(1200)
     Check("第一个弹窗没回答时", "第二条在排队", Keeper.queue.Length = 1 && Keeper.pending = first)
     Ready(first), Sleep(300)
-    Js(first, "document.getElementById('summary').value='- 周日聚餐\n- 带饮料';document.getElementById('replace').click()")
+    first.proposal := "- 周日聚餐`n- 带饮料"
+    Js(first, "document.getElementById('yes').click()")
     Check("回答后", "弹出第二条的窗口，按更新后的内容比对", WaitFor(() => Keeper.pending != "" && Keeper.pending != first) && InStr(Keeper.pending.target.summary, "带饮料"))
     second := Keeper.pending
     Ready(second), Sleep(300)
@@ -233,6 +252,17 @@ Pngs(dir) {
     loop files dir "\*.png", "R"
         count++
     return count
+}
+Text(win, selector) => StrReplace(Js(win, "document.querySelector('" selector "')?.textContent || ''"), "\n", "`n")
+Type_(win, text) {
+    Js(win, "input.value='" text "';document.getElementById('send').click()")
+    Sleep(200)
+}
+WaitConfirm() {
+    w := ""
+    WaitFor(() => (w := Found("ConfirmWindow")) != "" && !w.decided)
+    Ready(w), Sleep(500)
+    return w
 }
 LinkCount() {
     count := 0

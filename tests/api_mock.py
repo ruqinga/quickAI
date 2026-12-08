@@ -22,6 +22,12 @@ class H(BaseHTTPRequestHandler):
         reply = f"【quickAI测试·假接口】第{n_user}轮：收到「{shown}」，model={body['model']}，stream={body['stream']}"
         asked = body['messages'][-1]['content']
         asked = ''.join(x.get('text', '') for x in asked) if isinstance(asked, list) else asked
+        if '确认要不要改资料库' in asked:   # 确认对话里用户打了字
+            said = re.findall(r'^我：(.*)$', asked, re.M)[-1]
+            decision = 'separate' if '不是一件事' in said else 'skip' if '不用记' in said else 'replace' if '就这么记' in said else 'ask'
+            say = '好的。' if decision != 'ask' else '上次是 Weixin 里记的。' if '？' in said else '好，改成八点，这样记可以吗？'
+            summary = '【quickAI测试】周日晚上八点聚餐。' if '八点' in said else ''
+            reply = json.dumps({'say': say, 'summary': summary, 'decision': decision}, ensure_ascii=False)
         if '整理进资料库' in asked:   # 资料库的整理请求：按内容里的字样返回固定结果
             new = asked.split('新收到的内容：')[-1] if '新收到的内容：' in asked else '截图'
             ids = re.findall(r'id=(\S+) ｜', asked)
@@ -30,6 +36,7 @@ class H(BaseHTTPRequestHandler):
             reply = '回复格式不对' if '坏回复' in new else json.dumps({
                 'action': action, 'target': ids[0] if ids and action != 'new' else '', 'title': '【测试】周末聚餐',
                 'summary': summary, 'tags': ['聚餐', '朋友'], 'keywords': ['吃饭', '饭局', '几点'], 'related': [],
+                'question': '你上次记的是周六聚餐，这次说改到周日，要改吗？' if action == 'update' else '',
                 'original': '截图里的文字：周末聚餐'}, ensure_ascii=False)
         self.send_response(200); self.send_header('Content-Type', 'text/event-stream'); self.end_headers()
         for i in range(0, len(reply), 4):

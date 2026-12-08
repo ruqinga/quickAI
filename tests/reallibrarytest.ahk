@@ -15,7 +15,7 @@ Persistent
 
 TestStart(A_ScriptDir "\reallibrarytest_result.txt", "用真实的 Claude 记录和查询资料库（消耗少量额度）")
 OnError(TestCrash)
-SetTimer(() => (W("TIMEOUT"), ExitApp(1)), -280000)
+SetTimer(() => (W("TIMEOUT"), ExitApp(1)), -400000)
 OnExit((*) => WarmPool.Shutdown())
 
 data := EnvGet("LOCALAPPDATA") "\quickAI"
@@ -50,7 +50,7 @@ Keeper.notify := (t) => said.Push(t)
 
 Merge() {
     for hwnd, w in WebWindow.byHwnd
-        if (Type(w) = "MergeWindow" && w.gui)
+        if (Type(w) = "ConfirmWindow" && w.gui && !w.decided)
             return w
     return ""
 }
@@ -82,7 +82,7 @@ Main() {
     Section("记第一条消息", "建一条记录，带标签和换说法的检索词")
     Keep("小王（quickAI测试）：这周六晚上七点聚餐，在老地方，你带两瓶饮料")
     Dump()
-    Check("记录", "1 条，结论含七点，有标签", Library.All().Length = 1 && Library.All()[1].summary ~= "七点|19" && Library.All()[1].tags.Length)
+    Check("记录", "1 条，结论含七点，有标签", Library.All().Length = 1 && Library.All()[1].summary ~= "七点|19:00|7\s*点|7:00" && Library.All()[1].tags.Length)
 
     Section("同样的意思再收到一次", "判为重复，不新建")
     Keep("小王（quickAI测试）：别忘了啊，周六晚上7点老地方吃饭，带两瓶饮料")
@@ -100,15 +100,18 @@ Main() {
     if dlg {
         W("   原来：" dlg.target.summary)
         W("   建议：" dlg.fresh.summary)
-        dlg.decided := true
-        dlg.Close()
-        Keeper.Resolve("replace", dlg.target, dlg.fresh, dlg.record, dlg.fresh.summary)
+        W("   问话：" dlg.fresh.question)
+        W("   打字回复：时间改成晚上八点")
+        Reply(dlg, "时间改成晚上八点")
+        W("   打算记成：" StrReplace(dlg.proposal, "`n", " / ") (dlg.decided ? "（已直接记下）" : ""))
+        if !dlg.decided
+            Reply(dlg, "是的")
     }
-    Check("覆盖后", "仍是 2 条", Library.All().Length = 2)
+    Check("改完后", "仍是 2 条，时间是八点", Library.All().Length = 2 && AnySummary("八点|20:00|8点"))
 
-    Section("几天后换个说法问", "答出周日七点")
+    Section("几天后换个说法问", "答出周日八点")
     r := Ask("那天说吃饭是几点来着？")
-    Check("时间", "七点，周日", r ~= "七点|19|7\s*点|7:00" && r ~= "周日|13")
+    Check("时间", "八点，周日", r ~= "八点|20:00|8\s*点|8:00" && r ~= "周日|13")
 
     Section("回复别人时自动调取", "补上改期后的时间地点")
     r := Ask("朋友问我周末那个饭局到底哪天、在哪，帮我回一句")
@@ -134,9 +137,21 @@ Accept() {
         return
     }
     W("   弹窗建议：" StrReplace(dlg.fresh.summary, "`n", " / "))
-    dlg.decided := true
-    dlg.Close()
-    Keeper.Resolve("replace", dlg.target, dlg.fresh, dlg.record, dlg.fresh.summary)
+    W("   问话：" dlg.fresh.question)
+    Reply(dlg, "是的")
     Sleep(300)
+}
+; 在确认对话里打一句话，等 AI 回应
+Reply(dlg, text) {
+    dlg.OnMessage(Map("type", "say", "text", text))
+    end := A_TickCount + 90000
+    while (dlg.busy && A_TickCount < end)
+        Sleep(200)
+}
+AnySummary(pattern) {
+    for n in Library.All()
+        if (n.summary ~= pattern)
+            return true
+    return false
 }
 SetTimer(Main, -200)

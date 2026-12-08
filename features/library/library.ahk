@@ -1,10 +1,12 @@
 ﻿; 资料库功能的入口。程序其它部分只调用 LibraryFeature 的这几个方法。
 ;   Store.ahk    文件格式和读写      Search.ahk  本机查找
 ;   Organize.ahk 收进来时的归类合并  Recall.ahk  提问时调取
+;   Confirm.ahk  要改旧记录时和用户的对话
 #Include ..\mosaic\mosaic.ahk
 #Include Store.ahk
 #Include Search.ahk
 #Include Organize.ahk
+#Include Confirm.ahk
 #Include Recall.ahk
 
 class LibraryFeature {
@@ -79,7 +81,7 @@ class LibraryFeature {
         Run('explorer.exe "' Library.dir '"')
     }
 
-    ; 退出时还没回答的更新窗口：另存一条，别丢
+    ; 退出时还没回答的对话：另存一条，别丢
     static OnQuit(*) {
         if Keeper.pending
             try Keeper.pending.Close()
