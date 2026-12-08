@@ -83,18 +83,25 @@ CLI 路径（`ClaudePath` / `CodexPath`）留空时自动检测，顺序是：PA
 - 界面风格：Apple（取自 `style-preview.html` 的 01 方案）。结果/聊天窗口用 WebView2 渲染（Win11 自带运行库），页面在 `ui\`，改 `ui\base.css` 可调整配色字号
 - 安全设置：默认用 `--tools ""` 调用，Claude **没有任何工具**，不能读写文件，也不能执行命令
 
-## 资料篮和候选回复
+## 资料库：随手记，聊天时自动查
 
-用于“看着这段聊天帮我回一句”。
+**存**：在微信、网页邮件里选中文字后按 `Ctrl+Alt+R`（或轮盘“存入资料库”）。没有选中时框选截图，**打码**（拖动框住名字、头像、号码）后存入。不弹聊天窗口，整理完在鼠标旁提示。
 
-1. **收集**：在微信、网页邮件里选中文字后按 `Ctrl+Alt+R`，文字直接收进资料篮并打开它。没有选中时按快捷键则框选截图，**打码**（拖动框住名字、头像、号码）后收入；截图时按 Esc 只打开资料篮。轮盘的“加入资料篮”收取方式相同但不打开窗口。微信复制出的文字不带发送人和时间，聊天记录建议用截图
-2. **生成**：先看资料、可删掉某条，回车或点按钮才发给 AI。“汇总资料”整理出要点、约定待办和还没回复的问题。托盘 →“资料篮…”只打开不收取
-3. **使用**：拟回复 / 补全这句 / 纠错或翻译，给 1–3 条候选，用到资料里的事实时附原话；资料里没有就说没找到。点“贴回”或按 1、2、3 粘贴到原来的输入框，**不会自动发送**；终端里粘贴前先确认
+**整理**：当前 AI 给每条内容起标题、写一两句结论、打标签和检索词，并和已有记录比对：
 
-- 资料篮只在内存里，退出 quickAI 就清空；候选不记入对话历史
-- 截图需要能看图的模型（Claude、Codex，或设置里勾了“能看图”的 API）；框进去且没打码的内容会原样发给它
-- 打码后的图替换原图，原图不保留。聊天窗口的待发送截图也有“打码”按钮
-- 快捷键：`actions.ini` 的 `BasketHotkey=`，默认 `^!r`
+- 新内容：建一条记录
+- 重复：只在原记录的“来源”下添一条
+- 有更新（时间改了等）：弹窗显示原说法和建议的新说法（可改），选覆盖、另存或不记录。覆盖时旧说法保留在“以前的说法”
+- AI 失败：原文照样记下，打“待整理”标签
+
+**用**：聊天窗口和工作窗口勾着“资料库”时，提问前在本机查相关记录，最多带 5 条给 AI，问题下面列出参考了哪些，点标题打开。带上的记录不写进对话历史（AI 回答里引用的内容除外）。
+
+**格式**：一条记录一个 Markdown 文件，带 `tags`、`[[链接]]`。托盘 →“打开资料库”查看；用 Obsidian 打开该文件夹可看图谱，也可以直接改文件。
+
+- 位置：默认 `%LOCALAPPDATA%\quickAI\library`，`LibraryDir=` 可改。**里面有别人的聊天内容和打码后的截图**；放进同步盘或 Obsidian 同步时会一起上传
+- 存入时内容就会发给当前 AI 做整理（截图发打码后的图；当前模型看不了图时只发本机识别的文字）
+- `Library=0` 整个关闭；快捷键 `KeepHotkey=`
+- 终端里按快捷键不发 Ctrl+C，直接进截图
 
 ## 选中文件和文件夹
 
@@ -263,7 +270,7 @@ lib\ClaudeRunner.ahk     CLI 路径检测（直接查 PATH）与 Claude 报错�
 lib\Windows.ahk          WebView2 不可用时的备用原生窗口
 lib\Config.ahk, Json.ahk 配置读取、JSON 解析
 lib\WebView2\, Promise.ahk, ComVar.ahk   第三方：thqby/ahk2_lib（MIT）；WebView2Loader.dll 来自微软 NuGet 包
-tests\                   quickAI 测试。switchtest / workspacetest / batch2test / batch3test 先运行 python tests\api_mock.py 18765；updatetest 需联网；real* 调用真实 AI。结果写入同名 _result.txt
+tests\                   quickAI 测试。switchtest / workspacetest / batch2test / librarytest 先运行 python tests\api_mock.py 18765；updatetest 需联网；real* 调用真实 AI。结果写入同名 _result.txt
 ```
 
 ## 引擎：本地 agent 与 API

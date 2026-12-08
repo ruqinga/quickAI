@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>资料库有更新</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  main { flex: 1; min-height: 0; padding: 16px 20px; }
+  h3 { margin: 0 0 6px; font-size: 12px; color: var(--sub); font-weight: 600; }
+  .box { background: var(--soft); border-radius: 10px; padding: 9px 12px; font-size: 13px; white-space: pre-wrap; word-break: break-word; margin-bottom: 14px; }
+  #incoming { max-height: 92px; overflow-y: auto; font-size: 12px; color: var(--sub); }
+  textarea { width: 100%; height: 84px; border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; font-size: 13.5px; resize: vertical; background: #fff; color: var(--ink); }
+  footer { flex: none; display: flex; gap: 8px; align-items: center; padding: 10px 20px 14px; border-top: 1px solid var(--line); }
+  footer .spacer { flex: 1; }
+  footer .btn { padding: 5px 14px; }
+  .hint { font-size: 11px; color: var(--sub); }
+</style>
+</head>
+<body>
+  <div class="top">
+    <span class="dots"><i title="关闭（另存一条）">×</i><i title="最小化">−</i><i></i></span>
+    <span class="label" id="title">资料库有更新</span>
+    <span class="brand"><img src="logo.svg" alt="">quickAI</span>
+  </div>
+  <main class="scroll selectable">
+    <h3 id="old-label">原来记的</h3>
+    <div class="box" id="old"></div>
+    <h3>刚收到的</h3>
+    <div class="box" id="incoming"></div>
+    <h3>建议改成（可以直接修改）</h3>
+    <textarea id="summary" aria-label="新的结论"></textarea>
+    <div class="hint">覆盖后，原来的说法仍保留在这条记录里。直接关掉窗口 = 另存一条。</div>
+  </main>
+  <footer>
+    <button class="btn" id="skip">不记录</button>
+    <span class="spacer"></span>
+    <button class="btn" id="separate">另存一条</button>
+    <button class="btn primary" id="replace">用这句覆盖</button>
+  </footer>
+<script src="common.js"></script>
+<script>
+  wireTopBar();
+  for (const how of ['replace', 'separate', 'skip'])
+    $(how).onclick = () => host.send('choose', { how, summary: $('summary').value });
+  host.on(m => {
+    if (m.type !== 'init') return;
+    $('title').textContent = '有更新 · ' + m.title;
+    $('old-label').textContent = '原来记的（' + m.updated + '）';
+    $('old').textContent = m.old;
+    $('incoming').textContent = m.incoming;
+    $('summary').value = m.summary;
+  });
+  host.send('ready');
+</script>
+</body>
+</html>

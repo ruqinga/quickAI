@@ -72,7 +72,7 @@ class WebAiWindow extends WebWindow {
     SaveTurn(sent, reply) {
         if (!History.On() || !this.app.cfg.saveHistory)
             return
-        turn := Map("user", this.shown, "context", this.shownContext, "sent", WebAiWindow.PlainText(sent)
+        turn := Map("user", this.shown, "context", this.shownContext, "sent", Library.Strip(WebAiWindow.PlainText(sent))
             , "reply", reply, "engine", this.EngineName())
         fresh := this.convId = ""
         this.convId := History.Append(this.convId, this.HistoryType(), turn, this.regenerating)

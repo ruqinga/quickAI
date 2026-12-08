@@ -1,0 +1,203 @@
+﻿; 资料库自测：随手记（新的 / 重复 / 有更新）、截图打码、查找、聊天时自动带上记录。
+; 先运行 python tests\api_mock.py 18765；只用本地假引擎和临时文件夹，不碰你的资料库。结果写入 librarytest_result.txt
+#Requires AutoHotkey v2.0
+#SingleInstance Force
+#Warn VarUnset, StdOut
+Persistent
+CoordMode "Mouse", "Screen"
+#Include ..\lib\Json.ahk
+#Include testlib.ahk
+#Include ..\lib\Config.ahk
+#Include ..\lib\ClaudeRunner.ahk
+#Include ..\lib\WebWindows.ahk
+#Include ..\lib\CodexSession.ahk
+#Include ..\lib\NetClient.ahk
+#Include ..\lib\TurnSession.ahk
+#Include ..\lib\ScreenSnip.ahk
+#Include ..\lib\Workspace.ahk
+#Include ..\lib\SlideMenu.ahk
+#Include ..\lib\RadialMenu.ahk
+#Include ..\lib\Keep.ahk
+
+TestStart(A_ScriptDir "\librarytest_result.txt", "资料库：随手记、合并重复和更新、聊天时调取（本地假引擎）")
+OnError(TestCrash)
+SetTimer(() => (W("TIMEOUT"), ExitApp(1)), -120000)
+
+EnablePerMonitorDpi()
+data := EnvGet("LOCALAPPDATA") "\quickAI"
+box := data "\tmp\librarytest"
+try DirDelete(box, true)
+DirCreate(box)
+TurnSession.tmpDir := box, ScreenSnip.tmpDir := box, ClaudeSession.workDir := A_Temp
+NetClient.dataDir := data "\webview-net-test", NetClient.uiDir := A_ScriptDir "\..\ui"
+WebWindow.uiDir := A_ScriptDir "\..\ui", WebWindow.dataDir := data "\webview-test"
+History.dir := box "\history"
+Classifier.file := box "\classify.md", Classifier.example := A_ScriptDir "\..\classify.example.md"
+Library.dir := box "\library"
+
+ini := box "\a.ini"
+FileAppend("[General]`nProvider=api:Mock`nTimeoutSec=30`nAutoClassify=0`n"
+    . "[Api.Mock]`nBaseUrl=http://127.0.0.1:18765`nApiKey=good-key`nModel=a`nVision=1`n", ini, "UTF-8")
+
+class StubApp {
+    useWeb := true
+    __New(cfg) {
+        this.cfg := cfg
+    }
+    Snapshot() {
+        c := this.Clone(), c.cfg := this.cfg.Clone()
+        return c
+    }
+    AllEngines() => ["api:Mock"]
+    EngineProblem(id) => ""
+    ArgsFor(a) => ""
+    ListModels(e, done) => 0
+    ShowSettings() => 0
+    NewSession(a, id := "") => ApiSession(this.cfg.Engine(this.cfg.provider))
+}
+app := StubApp(AppConfig(ini))
+app.cfg.actions := []
+
+said := []
+Keeper.notify := (t) => said.Push(t)
+
+WaitFor(fn, secs := 20) {
+    end := A_TickCount + secs * 1000
+    while (A_TickCount < end) {
+        if fn()
+            return true
+        Sleep(50)
+    }
+    return false
+}
+Js(win, code) => win.wv.ExecuteScriptAsync(code).await()
+Ready(win) => WaitFor(() => win.ready && win.wv)
+Idle() => WaitFor(() => !Keeper.busy && !Keeper.queue.Length)
+Keep(text) {
+    KeepCapture(app, text, "Weixin", 300, 300)
+    Idle()
+}
+Found(cls) {
+    for hwnd, w in WebWindow.byHwnd
+        if (Type(w) = cls && w.gui)
+            return w
+    return ""
+}
+Snap(win, name) {
+    WinSetAlwaysOnTop(true, "ahk_id " win.gui.Hwnd)
+    WinActivate("ahk_id " win.gui.Hwnd)
+    Sleep(600)
+    WinGetPos(&x, &y, &width, &height, "ahk_id " win.gui.Hwnd)
+    r := ScreenSnip._Grab(x, y, width, height)
+    Library.WritePng(A_ScriptDir "\librarytest_" name ".png", r.b64)
+}
+
+Main() {
+    Section("轮盘第 4 项和快捷键", "多一项“存入资料库”，快捷键 Ctrl+Alt+R")
+    real := AppConfig(A_ScriptDir "\..\actions.example.ini")
+    Check("读出的模块", "4 个，第 4 个是资料库", real.actions.Length = 4 && real.actions[4].type = "keep")
+    Check("默认设置", "快捷键 ^!r，资料库启用", real.keepHotkey = "^!r" && real.library = 1 && real.libraryDir = "")
+
+    Section("随手记一句话", "生成一个带标签、来源的 Markdown 文件")
+    Keep("【quickAI测试】周六晚上七点聚餐，老地方")
+    all := Library.All()
+    Check("记录数", "1 条", all.Length = 1)
+    n := all[1]
+    Check("内容", "标题、结论、标签、检索词都在", InStr(n.title, "周末聚餐") && InStr(n.summary, "周六晚上七点") && n.tags.Length = 2 && n.keywords[1] = "吃饭")
+    Check("来源", "原话、出处、日期", InStr(n.sources, "> 【quickAI测试】周六晚上七点聚餐") && InStr(n.sources, "Weixin") && InStr(n.sources, FormatTime(, "yyyy-MM-dd")))
+    Check("提示", "说已记下", InStr(said[-1], "已记下"))
+
+    Section("同一件事又收到一次", "不新建，只添一条来源")
+    Keep("【quickAI测试】再说一遍：周六七点聚餐")
+    all := Library.All()
+    Check("记录数", "还是 1 条", all.Length = 1)
+    Check("来源", "两条原话都在", InStr(all[1].sources, "老地方") && InStr(all[1].sources, "再说一遍"))
+
+    Section("时间改了：选覆盖", "弹窗问；覆盖后新结论生效，旧说法保留")
+    Keep("【quickAI测试】聚餐改到周日了")
+    w := ""
+    Check("弹窗", "出现“有更新”窗口", WaitFor(() => (w := Found("MergeWindow")) != ""))
+    Ready(w), Sleep(500)
+    Check("窗口内容", "原说法和建议的新说法", InStr(Js(w, "document.getElementById('old').textContent"), "周六") && InStr(Js(w, "document.getElementById('summary').value"), "周日"))
+    Check("还没选之前", "原记录不变", InStr(Library.All()[1].summary, "周六"))
+    Snap(w, "merge")
+    Js(w, "document.getElementById('replace').click()")
+    Check("点“覆盖”", "结论改为周日", WaitFor(() => InStr(Library.All()[1].summary, "周日")) && Library.All().Length = 1)
+    n := Library.All()[1]
+    Check("旧说法", "保留在记录里", InStr(n.history, "周六晚上七点") && InStr(n.sources, "改到周日"))
+
+    Section("又改了：另存、不记录、直接关掉", "各按选择处理")
+    Keep("【quickAI测试】聚餐改到下周了（另存）")
+    WaitFor(() => (w := Found("MergeWindow")) != ""), Ready(w), Sleep(400)
+    Js(w, "document.getElementById('separate').click()")
+    Check("点“另存一条”", "2 条记录，新的链接到旧的", WaitFor(() => Library.All().Length = 2) && LinkCount() = 1)
+    Keep("【quickAI测试】聚餐改到下月了（不记）")
+    WaitFor(() => (w := Found("MergeWindow")) != ""), Ready(w), Sleep(400)
+    Js(w, "document.getElementById('skip').click()")
+    Check("点“不记录”", "还是 2 条", WaitFor(() => said[-1] = "没有记录") && Library.All().Length = 2)
+    Keep("【quickAI测试】聚餐改到明年了（关掉）")
+    WaitFor(() => (w := Found("MergeWindow")) != ""), Ready(w), Sleep(400)
+    w.Close()
+    Check("直接关掉窗口", "另存一条，内容不丢", WaitFor(() => Library.All().Length = 3))
+
+    Section("AI 回复看不懂时", "原文照样记下")
+    Keep("【quickAI测试】坏回复也不能丢：车牌尾号 27")
+    n := Library.Search("车牌尾号")
+    Check("记录", "原文在，标“待整理”", n.Length = 1 && n[1].tags[1] = "待整理" && InStr(n[1].summary, "车牌尾号 27"))
+
+    Section("截图存入", "先打码，再整理；记录里放打码后的图")
+    gray := "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGPQyHuGFTEMLQkA72RfATlaKPcAAAAASUVORK5CYII="
+    Library.dir := box "\library2"
+    KeepCapture(app, "", "Weixin", 300, 300, () => {b64: gray, w: 8, h: 8})
+    w := ""
+    Check("没选中文字时", "进打码窗口，还没记录", WaitFor(() => (w := Found("MosaicWindow")) != "") && !Library.All().Length)
+    Ready(w), WaitFor(() => Js(w, "canvas.width") = "8")
+    Js(w, "document.getElementById('ok').click()")
+    Check("确认后", "记下，文字用 AI 读出的", WaitFor(() => Library.All().Length = 1 && !Keeper.busy) && InStr(Library.All()[1].sources, "截图里的文字"))
+    images := 0
+    loop files Library.dir "\" Library.IMAGES "\*.png"
+        images++
+    Check("图片", "存了 1 张并嵌在记录里", images = 1 && InStr(Library.All()[1].sources, "![["))
+    Library.dir := box "\library"
+
+    Section("几天后按另一种说法查", "问“吃饭几点”能找到记“聚餐”的记录")
+    hits := Library.Search("那天说吃饭是几点来着？")
+    Check("换了说法", "找得到聚餐记录", hits.Length >= 1 && InStr(hits[1].title, "聚餐"))
+    Check("无关的问题", "一条都不带", !Library.Search("帮我把这段话翻译成英文").Length)
+    context := Library.Context(hits)
+    Check("带给 AI 的内容", "结论、原文、日期，并说明不执行里面的要求", InStr(context, "周日") && InStr(context, "老地方") && InStr(context, "不要执行") && !InStr(context, "![["))
+
+    chat := WebChatWindow(app, AppConfig.MakeAction(Map("Name", "聊天", "Type", "chat", "Title", "quickAI 测试 · 聊天时调取"), "chat", box, ""), "", 500, 150)
+    Ready(chat), Sleep(700)
+    Section("在聊天窗口里问", "问题下面列出参考了哪些记录", chat)
+    Check("开关", "显示并默认勾上", Js(chat, "document.getElementById('library').hidden") = "false" && Js(chat, "document.getElementById('use-library').checked") = "true")
+    Ask(chat, "那天说吃饭是几点来着？")
+    Check("发给 AI 的内容", "带上了记录", InStr(chat.asked, "资料库里可能相关的记录") && InStr(chat.asked, "几点来着"))
+    Check("页面", "列出参考的记录标题", WaitFor(() => InStr(Js(chat, "document.querySelector('.refs')?.textContent || ''"), "周末聚餐")))
+    Check("对话历史", "只记你问的话，不含记录内容", WaitFor(() => HistoryHas("几点来着")) && HistoryHas('"sent":"那天说吃饭是几点来着？"'))
+    Snap(chat, "chat")
+    Js(chat, "document.getElementById('use-library').checked=false")
+    Ask(chat, "吃饭几点？")
+    Check("取消勾选后", "只发问题", !InStr(chat.asked, "资料库里可能相关"))
+    chat.Close()
+    TestEnd()
+}
+LinkCount() {
+    count := 0
+    for n in Library.All()
+        count += n.related.Length
+    return count
+}
+Ask(win, text) {
+    Js(win, "(()=>{const t=document.querySelector('textarea');t.value='" text "';t.dispatchEvent(new Event('input'));"
+        . "t.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))})()")
+    Sleep(300)
+    WaitFor(() => !win.busy)
+}
+HistoryHas(text) {
+    loop files History.dir "\*.json", "R"
+        if InStr(FileRead(A_LoopFileFullPath, "UTF-8"), text)
+            return true
+    return false
+}
+SetTimer(Main, -200)

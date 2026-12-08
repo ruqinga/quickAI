@@ -1,5 +1,5 @@
-﻿# 本地模拟 OpenAI 兼容的流式接口，供 deepseektest.ahk 使用
-import json, os, sys, time
+﻿# 本地模拟 OpenAI 兼容的流式接口，供 quickAI 测试使用
+import json, os, re, sys, time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 class H(BaseHTTPRequestHandler):
@@ -22,12 +22,15 @@ class H(BaseHTTPRequestHandler):
         reply = f"【quickAI测试·假接口】第{n_user}轮：收到「{shown}」，model={body['model']}，stream={body['stream']}"
         asked = body['messages'][-1]['content']
         asked = ''.join(x.get('text', '') for x in asked) if isinstance(asked, list) else asked
-        if '===' in asked:   # 资料篮的候选请求：返回固定内容
-            if '查不到' in asked:
-                reply = '没找到：【quickAI测试】资料里没有聚餐日期'
-            else:
-                reply = chr(10).join(['===', '【quickAI测试】周五下午三点见。', '依据：「周五下午三点开会」（资料 1）',
-                                      '===', '【quickAI测试】好的，周五见。', ''])
+        if '整理进资料库' in asked:   # 资料库的整理请求：按内容里的字样返回固定结果
+            new = asked.split('新收到的内容：')[-1] if '新收到的内容：' in asked else '截图'
+            ids = re.findall(r'id=(\S+) ｜', asked)
+            action = 'duplicate' if ids and '再说一遍' in new else 'update' if ids and '改到' in new else 'new'
+            summary = {'update': '【quickAI测试】聚餐改到周日晚上七点，在老地方。'}.get(action, '【quickAI测试】周六晚上七点聚餐，在老地方。')
+            reply = '回复格式不对' if '坏回复' in new else json.dumps({
+                'action': action, 'target': ids[0] if ids and action != 'new' else '', 'title': '【测试】周末聚餐',
+                'summary': summary, 'tags': ['聚餐', '朋友'], 'keywords': ['吃饭', '饭局', '几点'], 'related': [],
+                'original': '截图里的文字：周末聚餐'}, ensure_ascii=False)
         self.send_response(200); self.send_header('Content-Type', 'text/event-stream'); self.end_headers()
         for i in range(0, len(reply), 4):
             chunk = {"choices": [{"delta": {"content": reply[i:i+4]}}]}
