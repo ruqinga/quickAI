@@ -43,6 +43,7 @@
       <button class="btn" data-mode="reply">拟回复</button>
       <button class="btn" data-mode="complete">补全这句</button>
       <button class="btn" data-mode="fix">纠错 / 翻译</button>
+      <button class="btn" data-mode="summary">汇总资料</button>
     </div>
     <div id="results"></div>
   </main>
@@ -79,7 +80,7 @@
       row.append(body, x);
       return row;
     }));
-    if (!items.length) $('items').append(el('div', 'empty', '资料篮是空的。在微信或邮件里选中内容，轮盘选“加入资料篮”；没有选中文字时会框选截图。'));
+    if (!items.length) $('items').append(el('div', 'empty', '资料篮是空的。在微信或邮件里选中内容后按资料篮快捷键，或从轮盘选“加入资料篮”；没有选中文字时会框选截图。'));
   }
   function generate(m) {
     if (busy) return;
@@ -95,7 +96,8 @@
     if (m.notFound) results.append(el('div', 'info', '没找到：' + m.notFound));
     m.list.forEach((c, i) => {
       const card = el('div', 'card'), tools = el('div', 'tools');
-      card.append(el('div', 'text', c.text));
+      if (m.markdown) { const d = el('div', 'md'); d.innerHTML = md(c.text); card.append(d); }
+      else card.append(el('div', 'text', c.text));
       if (c.basis) card.append(el('div', 'basis', '依据：' + c.basis));
       if (canPaste) { const p = el('button', 'paste', (i + 1) + ' 贴回输入框'); p.onclick = () => paste(i + 1); tools.append(p); }
       const copy = el('button', '', '复制');

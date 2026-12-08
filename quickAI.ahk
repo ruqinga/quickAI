@@ -197,26 +197,33 @@ class QuickAIApp {
         }
     }
 
-    ; 打开资料篮：记住当前窗口，顺便读走选中的那句话
+    ; 资料篮快捷键：记住当前窗口；选中的文字直接收进资料篮，没选中则截图
     OnBasketHotkey() {
         target := WinExist("A")
+        if (CandidateWindow.current && CandidateWindow.current.gui && CandidateWindow.current.gui.Hwnd = target)
+            return   ; 资料篮自己在前台
         MouseGetPos(&mx, &my)
         exe := ""
         try exe := WinGetProcessName("ahk_id " target)
         KeyWait("Ctrl"), KeyWait("Alt")
-        draft := ""
+        selected := ""
         if !Candidates.IsTerminal(exe) {   ; 终端里 Ctrl+C 会中断正在运行的命令
             saved := ClipSave()
             if (IsObject(saved) && ClipSet("")) {
                 Send("^c")
                 if ClipWait(0.4)
-                    try draft := Trim(A_Clipboard, " `t`r`n")
+                    try selected := Trim(A_Clipboard, " `t`r`n")
                 ClipSet(saved)
             }
         }
-        this.ShowBasket(target, SubStr(draft, 1, 4000), mx, my)
+        if !this.useWeb {
+            this.ShowBasket()
+            return
+        }
+        BasketCapture(this, target, selected, RegExReplace(exe, "i)\.exe$"), mx, my)
     }
 
+    ; 托盘入口：只打开，不收取
     ShowBasket(target := 0, draft := "", mx := "", my := "") {
         if !this.useWeb {
             MsgBox("资料篮需要 Microsoft Edge WebView2 Runtime。", APP_NAME)

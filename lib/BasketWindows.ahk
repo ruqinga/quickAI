@@ -2,8 +2,8 @@
 
 ; 截图发出去之前涂掉不想给 AI 看的地方。确认后调用 done(b64)；直接关掉 = 放弃这张图
 class MosaicWindow extends WebWindow {
-    __New(shot, mx, my, done, okLabel := "加入资料篮") {
-        this.done := done
+    __New(shot, mx, my, done, okLabel := "加入资料篮", discarded := "") {
+        this.done := done, this.discarded := discarded
         scale := DpiAt(mx, my) / 96
         width := Max(480, Min(Round(shot.w / scale) + 36, 1100))
         height := Max(300, Min(Round(shot.h / scale) + 140, 760))
@@ -15,10 +15,35 @@ class MosaicWindow extends WebWindow {
         if (m["type"] != "done")
             return
         done := this.done, b64 := m.Get("b64", "")
+        this.discarded := ""
         this.Close()
         if (b64 != "")
             done(b64)
     }
+
+    OnClose() {
+        if (f := this.discarded)
+            SetTimer(f, -1)
+    }
+}
+
+; 快捷键：选中了文字就收进资料篮；没有就框选截图（打码后收入）。之后打开资料篮。
+; 截图时按 Esc 或放弃打码 = 什么都不收，只打开资料篮
+BasketCapture(app, target, selected, source, mx, my, snip := "") {
+    if CandidateWindow.current
+        CandidateWindow.current.Close()   ; 别让上一个窗口挡在截图里
+    show := () => CandidateWindow.Open(app, target, "", mx, my)
+    if (selected != "") {
+        BasketNotice(Basket.AddText(selected, source), mx, my)
+        show()
+        return
+    }
+    shot := snip ? snip() : ScreenSnip.Capture()
+    if !shot {
+        show()
+        return
+    }
+    MosaicWindow(shot, mx, my, b64 => (BasketNotice(Basket.AddImage(b64, source), mx, my), show()), , show)
 }
 
 ; 轮盘“加入资料篮”：选中了文字就收文字，否则框选截图并打码
@@ -101,7 +126,7 @@ class CandidateWindow extends WebAiWindow {
             this.Post(Map("type", "result", "error", problem, "list", [], "notFound", ""))
             return
         }
-        this.busy := true, this.list := []
+        this.busy := true, this.list := [], this.mode := mode
         this.Post(Map("type", "busy"))
         this.sess := this.app.NewSession(this.action)
         this.sess.Ask(Candidates.Request(mode, draft), this.app.cfg.timeoutSec, (*) => 0, (r) => this._Done(r))
@@ -112,13 +137,17 @@ class CandidateWindow extends WebAiWindow {
         this._DropSession()
         if !this.gui
             return
-        parsed := r.ok ? Candidates.Parse(r.text) : {notFound: "", list: []}
+        summary := this.mode = "summary"
+        if (r.ok && summary && Trim(r.text, " `t`r`n") != "")
+            parsed := {notFound: "", list: [{text: Trim(r.text, " `t`r`n"), basis: ""}]}
+        else
+            parsed := r.ok && !summary ? Candidates.Parse(r.text) : {notFound: "", list: []}
         this.list := parsed.list
         view := []
         for c in parsed.list
             view.Push(Map("text", c.text, "basis", c.basis))
         error := r.ok ? (view.Length || parsed.notFound != "" ? "" : "AI 没有给出内容，请再试一次。") : r.error
-        this.Post(Map("type", "result", "error", error, "list", view, "notFound", parsed.notFound))
+        this.Post(Map("type", "result", "error", error, "list", view, "notFound", parsed.notFound, "markdown", summary ? 1 : 0))
     }
 
     _Paste(text) {

@@ -87,6 +87,9 @@ Main() {
     Section("问资料里没有的事", "说没找到，不编", win)
     r := Ask(win, "complete", "之前说聚餐每个人交多少钱来着")
     Check("找不到的信息", "不编造金额", InStr(r.shown, "没找到") || !(r.text ~= "\d+\s*(元|块|欧)"))
+    Section("汇总资料", "列出聚餐时间地点和还没回复的饮料问题", win)
+    r := Ask(win, "summary", "")
+    Check("汇总", "有时间、饮料，并注明资料编号", InStr(r.text, "周六") && InStr(r.text, "饮料") && InStr(r.text, "资料 1"))
     win.Close()
     TestEnd()
 }
