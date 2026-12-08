@@ -1,4 +1,4 @@
-// 资料库在聊天页面上的部分：开关和“参考了哪些记录”。对应 features/library/Recall.ahk
+// 备忘录在聊天页面上的部分：开关和“参考了哪些记录”。对应 features/library/Recall.ahk
 (() => {
   document.head.insertAdjacentHTML('beforeend', `<style>
     .use-library { display: flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; }
@@ -10,8 +10,8 @@
   label.className = 'use-library';
   label.id = 'library';
   label.hidden = true;
-  label.title = '提问时先查资料库，把相关记录一起发给 AI';
-  label.innerHTML = '<input type="checkbox" id="use-library" checked>资料库';
+  label.title = '提问时先查备忘录，把相关记录一起发给 AI';
+  label.innerHTML = '<input type="checkbox" id="use-library" checked>备忘录';
   $('snip').before(label);
   window.sendExtras.push(() => ({ library: !label.hidden && $('use-library').checked ? 1 : 0 }));
 
@@ -22,7 +22,7 @@
       const asked = [...$('log').querySelectorAll('.user')].pop();
       const box = document.createElement('div');
       box.className = 'refs';
-      box.textContent = '📚 参考了资料库：';
+      box.textContent = '📚 参考了备忘录：';
       m.titles.forEach((t, i) => {
         const b = document.createElement('button');
         b.textContent = t;

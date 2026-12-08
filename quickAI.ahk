@@ -530,20 +530,20 @@ class QuickAIApp {
         f.Write(txt), f.Close()
     }
 
-    ShowWorkspace() {
+    ShowWorkspace(page := "") {
         if !this.useWeb {
             MsgBox("工作窗口需要 Microsoft Edge WebView2 Runtime。", APP_NAME)
             return
         }
-        WorkspaceWindow.Open(this)
+        WorkspaceWindow.Open(this, "", page)
     }
 
-    ShowSettings(page := "") {
+    ShowSettings() {
         if !this.useWeb {
             Run('notepad.exe "' this.configPath '"')
             return
         }
-        SettingsWindow.Open(this, page)
+        SettingsWindow.Open(this)
     }
 
     ArgsFor(a) => Trim(this.cfg.extraArgs " " a.args)
@@ -557,16 +557,13 @@ class QuickAIApp {
         WarmPool.Configure(w = 1 && !this.paused, this.WarmKey(), this.WarmFactory(), this.cfg.warmRecycleMin)
     }
 
-    ; 右键菜单只留常用项；其余在设置窗口里
+    ; 右键菜单只有这四项；备忘录和插件在工作窗口里，暂停在设置里
     SetupTray() {
         t := A_TrayMenu
         t.Delete()
         t.Add("工作窗口", (*) => this.ShowWorkspace())
-        t.Add("资料库", (*) => this.ShowSettings("library"))
-        t.Add("插件", (*) => this.ShowSettings("plugins"))
         t.Add("设置", (*) => this.ShowSettings())
         t.Add()
-        t.Add("暂停/启用", (*) => this.TogglePause())
         t.Add("重启", (*) => Reload())
         t.Add("退出", (*) => ExitApp())
         t.Default := "设置"
@@ -600,10 +597,9 @@ class QuickAIApp {
     TogglePause() {
         this.paused := !this.paused
         Suspend(this.paused ? 1 : 0)
-        A_TrayMenu.ToggleCheck("暂停/启用")
         this.ApplyWarm()   ; 暂停期间不保留待命进程
         A_IconTip := APP_NAME "`n" (this.paused ? "已暂停" : "已启用")
-        TrayTip(this.paused ? "已暂停，右键恢复系统默认行为" : "已启用", APP_NAME)
+        TrayTip(this.paused ? "已暂停，右键恢复系统默认行为。在设置里重新启用" : "已启用", APP_NAME)
     }
 
     ; 快捷方式启动本脚本所需的目标 / 参数（编译成 exe 时直接启动 exe）

@@ -1,14 +1,14 @@
-﻿; 资料库功能的入口。程序其它部分只调用 LibraryFeature 的这几个方法。
+﻿; 备忘录功能的入口。程序其它部分只调用 LibraryFeature 的这几个方法。
 ;   Store.ahk    文件格式和读写      Search.ahk  本机查找
 ;   Organize.ahk 收进来时的归类合并  Recall.ahk  提问时调取
 ;   Confirm.ahk  要改旧记录时和用户的对话
-;   Browse.ahk   设置窗口里的“资料库”页
+;   Browse.ahk   工作窗口里的“备忘录”页
 #Include ..\mosaic\mosaic.ahk
 #Include Store.ahk
 #Include Search.ahk
 #Include Organize.ahk
 #Include Confirm.ahk
-#Include ..\..\lib\SettingsPages.ahk
+#Include ..\..\lib\Panels.ahk
 #Include Browse.ahk
 #Include Recall.ahk
 
@@ -57,7 +57,7 @@ class LibraryFeature {
         LibraryFeature.Capture(app, selected, RegExReplace(exe, "i)\.exe$"), mx, my)
     }
 
-    ; 轮盘里的“存入资料库”
+    ; 轮盘里的“记到备忘录”
     static Run(app, text, mx, my) {
         source := ""
         try source := RegExReplace(WinGetProcessName("A"), "i)\.exe$")
@@ -67,7 +67,7 @@ class LibraryFeature {
     ; 选中了文字就收文字，否则框选截图并打码
     static Capture(app, selected, source, mx, my, snip := "") {
         if !app.useWeb {
-            MsgBox("资料库需要 Microsoft Edge WebView2 Runtime。", "quickAI")
+            MsgBox("备忘录需要 Microsoft Edge WebView2 Runtime。", "quickAI")
             return
         }
         if (Trim(selected, " `t`r`n") != "") {
@@ -76,7 +76,7 @@ class LibraryFeature {
         }
         shot := snip ? snip() : ScreenSnip.Capture()
         if shot
-            MosaicWindow(shot, mx, my, b64 => Keeper.Add(app, {text: "", b64: b64, source: source}), "存入资料库")
+            MosaicWindow(shot, mx, my, b64 => Keeper.Add(app, {text: "", b64: b64, source: source}), "记到备忘录")
     }
 
     static OpenFolder() {

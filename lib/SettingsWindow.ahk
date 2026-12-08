@@ -1,25 +1,18 @@
-; 设置窗口（WebView2，页面在 ui\settings.html）：引擎（本地 agent / API）、触发方式、通用选项
+﻿; 设置窗口（WebView2，页面在 ui\settings.html）：引擎（本地 agent / API）、触发方式、通用选项
 #Include Update.ahk
-#Include SettingsPages.ahk
 
 class SettingsWindow extends WebWindow {
     static current := ""
 
-    ; page：打开后显示哪一页（"" = 设置，"plugins"，"library"）
-    static Open(app, page := "") {
+    static Open(app) {
         w := SettingsWindow.current
         if (w && w.gui) {
             try WinActivate("ahk_id " w.gui.Hwnd)
-            w.ShowPage(page)
             return w
         }
         MouseGetPos(&mx, &my)
-        w := SettingsWindow.current := SettingsWindow(app, mx, my)
-        w.ShowPage(page)
-        return w
+        return SettingsWindow.current := SettingsWindow(app, mx, my)
     }
-
-    ShowPage(page) => this.Post(Map("type", "page", "page", page = "" ? "settings" : page))
 
     __New(app, mx, my) {
         this.app := app
@@ -45,6 +38,7 @@ class SettingsWindow extends WebWindow {
             , "agents", agents, "apis", apis, "agentPaths", resolved
             , "envKeys", EnvApiKeyNames()
             , "startup", this.app.StartupEnabled() ? 1 : 0
+            , "paused", this.app.HasOwnProp("paused") && this.app.paused ? 1 : 0
             , "webview", this.app.useWeb ? 1 : 0
             , "configPath", this.app.configPath
             , "version", Update.Local()
@@ -122,8 +116,8 @@ class SettingsWindow extends WebWindow {
                 Run(Update.pageUrl)
             case "save":
                 this._Save(m["values"], m["agents"], m["apis"], m.Get("startup", 0))
-            default:
-                SettingsPages.OnMessage(this, m)
+            case "pause":
+                this.app.TogglePause()
         }
     }
 

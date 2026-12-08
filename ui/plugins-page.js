@@ -1,5 +1,6 @@
-// 设置窗口的“插件”页。对应 features/plugins/plugins.ahk
+// 工作窗口的“插件”页。对应 features/plugins/plugins.ahk
 (() => {
+  if (!window.addPage) return;   // 只在工作窗口里
   const page = window.addPage('plugins', '插件', () => host.send('pluginsList'));
   page.innerHTML = `
     <div class="sec-head bar"><div><h2>插件</h2><p>轮盘上的项目和后台功能。停用后立即生效</p></div>

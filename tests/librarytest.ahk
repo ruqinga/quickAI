@@ -1,5 +1,5 @@
-﻿; 资料库自测：随手记（新的 / 重复 / 有更新）、截图打码、查找、聊天时自动带上记录。
-; 先运行 python tests\api_mock.py 18765；只用本地假引擎和临时文件夹，不碰你的资料库。结果写入 librarytest_result.txt
+﻿; 备忘录自测：随手记（新的 / 重复 / 有更新）、截图打码、查找、聊天时自动带上记录。
+; 先运行 python tests\api_mock.py 18765；只用本地假引擎和临时文件夹，不碰你的备忘录。结果写入 librarytest_result.txt
 #Requires AutoHotkey v2.0
 #SingleInstance Force
 #Warn VarUnset, StdOut
@@ -19,7 +19,7 @@ CoordMode "Mouse", "Screen"
 #Include ..\lib\RadialMenu.ahk
 #Include ..\features\library\library.ahk
 
-TestStart(A_ScriptDir "\librarytest_result.txt", "资料库：随手记、合并重复和更新、聊天时调取（本地假引擎）")
+TestStart(A_ScriptDir "\librarytest_result.txt", "备忘录：随手记、合并重复和更新、聊天时调取（本地假引擎）")
 OnError(TestCrash)
 SetTimer(() => (W("TIMEOUT"), ExitApp(1)), -280000)
 
@@ -93,11 +93,11 @@ Snap(win, name) {
 }
 
 Main() {
-    Section("轮盘第 4 项和快捷键", "多一项“存入资料库”，快捷键 Ctrl+Alt+R")
+    Section("轮盘第 4 项和快捷键", "多一项“记到备忘录”，快捷键 Ctrl+Alt+R")
     real := AppConfig(A_ScriptDir "\..\actions.example.ini")
-    Check("读出的模块", "4 个，第 4 个是资料库", real.actions.Length = 4 && real.actions[4].type = "keep")
+    Check("读出的模块", "4 个，第 4 个是备忘录", real.actions.Length = 4 && real.actions[4].type = "keep")
     s := LibraryFeature.Settings(real.general)
-    Check("默认设置", "快捷键 ^!r，资料库启用", s.hotkey = "^!r" && s.enabled = 1 && s.dir = "")
+    Check("默认设置", "快捷键 ^!r，备忘录启用", s.hotkey = "^!r" && s.enabled = 1 && s.dir = "")
 
     Section("随手记一句话", "生成一个带标签、来源的 Markdown 文件")
     Keep("【quickAI测试】周六晚上七点聚餐，老地方")
@@ -106,13 +106,14 @@ Main() {
     n := all[1]
     Check("内容", "标题、结论、标签、检索词都在", InStr(n.title, "周末聚餐") && InStr(n.summary, "周六晚上七点") && n.tags.Length = 2 && n.keywords[1] = "吃饭")
     Check("来源", "原话、出处、日期", InStr(n.sources, "> 【quickAI测试】周六晚上七点聚餐") && InStr(n.sources, "Weixin") && InStr(n.sources, FormatTime(, "yyyy-MM-dd")))
-    Check("无打扰", "只闪一个 ✓，没有别的提示", said.Length = 1 && said[1] = "✓" && !Found("ConfirmWindow"))
+    Check("提示", "先说收到，记完说出标题和标签，不弹窗口", said.Length = 2 && InStr(said[1], "收到") && InStr(said[2], "已添加「" n.title "」") && InStr(said[2], "#") && !Found("ConfirmWindow"))
 
     Section("同一件事又收到一次", "不新建，只添一条来源")
     Keep("【quickAI测试】再说一遍：周六七点聚餐")
     all := Library.All()
     Check("记录数", "还是 1 条", all.Length = 1)
     Check("来源", "两条原话都在", InStr(all[1].sources, "老地方") && InStr(all[1].sources, "再说一遍"))
+    Check("提示", "说记过了、添到哪一条", InStr(said[said.Length], "记过了") && InStr(said[said.Length], all[1].title))
 
     Section("时间改了：对话里问", "说明变化、给出新版本、引用上次；点“是的”才改")
     Keep("【quickAI测试】聚餐改到周日了")
@@ -195,7 +196,7 @@ Main() {
     Ready(w), WaitFor(() => Js(w, "canvas.width") = "8")
     Js(w, "document.getElementById('ok').click()")
     Check("确认后", "记下，文字用 AI 读出的", WaitFor(() => Library.All().Length = 1 && !Keeper.busy) && InStr(Library.All()[1].sources, "截图里的文字"))
-    Check("默认不留图", "资料库里没有图片文件，记录里没有链接", Pngs(Library.dir) = 0 && !InStr(Library.All()[1].sources, "[图片]"))
+    Check("默认不留图", "备忘录里没有图片文件，记录里没有链接", Pngs(Library.dir) = 0 && !InStr(Library.All()[1].sources, "[图片]"))
     Library.dir := box "\library4", Library.imageDir := box "\指定 图片"
     LibraryFeature.Capture(app, "", "Weixin", 300, 300, () => {b64: gray, w: 8, h: 8})
     WaitFor(() => (w := Found("MosaicWindow")) != "")
@@ -206,7 +207,7 @@ Main() {
     Check("设了图片文件夹", "图存到那里，记录里是链接", Pngs(box "\指定 图片") = 1 && Pngs(Library.dir) = 0 && InStr(n.sources, "[图片](<file:///"))
     Check("提问时", "链接不发给 AI", !InStr(LibraryRecall.Context([n]), "file:///"))
     Library.imageDir := "附图"
-    Check("相对路径", "按资料库文件夹算", Library.ImageFolder() = Library.dir "\附图")
+    Check("相对路径", "按备忘录文件夹算", Library.ImageFolder() = Library.dir "\附图")
     Library.imageDir := ""
     Library.dir := box "\library"
 
@@ -222,13 +223,13 @@ Main() {
     Section("在聊天窗口里问", "问题下面列出参考了哪些记录", chat)
     Check("开关", "显示并默认勾上", Js(chat, "document.getElementById('library').hidden") = "false" && Js(chat, "document.getElementById('use-library').checked") = "true")
     Ask(chat, "那天说吃饭是几点来着？")
-    Check("发给 AI 的内容", "带上了记录", InStr(chat.asked, "资料库里可能相关的记录") && InStr(chat.asked, "几点来着"))
+    Check("发给 AI 的内容", "带上了记录", InStr(chat.asked, "备忘录里可能相关的记录") && InStr(chat.asked, "几点来着"))
     Check("页面", "列出参考的记录标题", WaitFor(() => InStr(Js(chat, "document.querySelector('.refs')?.textContent || ''"), "周末聚餐")))
     Check("对话历史", "只记你问的话，不含记录内容", WaitFor(() => HistoryHas("几点来着")) && HistoryHas('"sent":"那天说吃饭是几点来着？"'))
     Snap(chat, "chat")
     Js(chat, "document.getElementById('use-library').checked=false")
     Ask(chat, "吃饭几点？")
-    Check("取消勾选后", "只发问题", !InStr(chat.asked, "资料库里可能相关"))
+    Check("取消勾选后", "只发问题", !InStr(chat.asked, "备忘录里可能相关"))
     shot := "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGPQyHuGFTEMLQkA72RfATlaKPcAAAAASUVORK5CYII="
     chat.SetShot({b64: shot, bytes: 74})
     Sleep(300)

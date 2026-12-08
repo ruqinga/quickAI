@@ -78,30 +78,30 @@ CLI 路径（`ClaudePath` / `CodexPath`）留空时自动检测，顺序是：PA
 
 - 等待结果期间可以继续用电脑，也可以同时开多个窗口
 - 关闭窗口时，正在进行的调用会被终止
-- 托盘右键：工作窗口 / 资料库 / 插件 / 设置 / 暂停/启用 / 重启 / 退出。后三页是同一个窗口，左侧切换
+- 托盘右键：工作窗口 / 设置 / 重启 / 退出。工作窗口左栏是 对话 / 备忘录 / 插件，左下角打开设置；暂停在设置 → 通用
 - 检查更新（设置 → 通用）：比较本地 `VERSION` 与 GitHub `main` 分支上的 `VERSION`，有新版时打开项目页面。不会自动下载或覆盖文件：用 git 安装的运行 `git pull`，否则重新下载。发布新版时要把 `VERSION` 的数字调大
 - 界面风格：Apple（取自 `style-preview.html` 的 01 方案）。结果/聊天窗口用 WebView2 渲染（Win11 自带运行库），页面在 `ui\`，改 `ui\base.css` 可调整配色字号
 - 安全设置：默认用 `--tools ""` 调用，Claude **没有任何工具**，不能读写文件，也不能执行命令
 
-## 资料库：随手记，聊天时自动查
+## 备忘录：随手记，聊天时自动查
 
-**存**：在微信、网页邮件里选中文字后按 `Ctrl+Alt+R`（或轮盘“存入资料库”）。没有选中时框选截图，**打码**（拖动框住名字、头像、号码）后存入。只闪一个“✓”表示收到，之后静默整理。
+**存**：在微信、网页邮件里选中文字后按 `Ctrl+Alt+R`（或轮盘“记到备忘录”）。没有选中时框选截图，**打码**（拖动框住名字、头像、号码）后存入。先提示“收到”，整理完在鼠标旁提示记到了哪条（标题和标签）。
 
 **整理**：当前 AI 给每条内容起标题、写一两句结论、打标签和检索词，并和已有记录比对：
 
-- 新内容、重复内容：静默记下（重复的只在原记录“来源”下添一条）
+- 新内容、重复内容：直接记下，不弹窗（重复的只在原记录“来源”下添一条）
 - 要改旧记录（时间改了、隔天又多一条要求等）：弹出一段**对话**，说明变了什么、打算记成什么样。引用框点开能看上次记了什么、什么时候记的。点“是的”就记；有别的想法直接打字（追问、改内容、“不是同一件事”“不用记”）。直接关掉 = 原记录不改，新内容另存一条。旧说法保留在“以前的说法”
 - AI 失败：原文照样记下，打“待整理”标签
 
 隔几天分次补充的内容会并进同一条（没回答上一个对话时，下一条排队）。拿不准是不是同一件事时另建一条。
 
-**用**：聊天窗口和工作窗口勾着“资料库”时，提问前在本机查相关记录，最多带 5 条给 AI，问题下面列出参考了哪些，点标题打开。带上的记录不写进对话历史（AI 回答里引用的内容除外）。
+**用**：聊天窗口和工作窗口勾着“备忘录”时，提问前在本机查相关记录，最多带 5 条给 AI，问题下面列出参考了哪些，点标题打开。带上的记录不写进对话历史（AI 回答里引用的内容除外）。
 
-**格式**：一条记录一个 Markdown 文件，带 `tags`、`[[链接]]`。托盘 →“资料库”在界面里查看、搜索、删除，也能打开文件夹；用 Obsidian 打开该文件夹可看图谱，也可以直接改文件。
+**格式**：一条记录一个 Markdown 文件，带 `tags`、`[[链接]]`。工作窗口 →“备忘录”里查看、搜索，按日历和标签筛选，右键或“⋯”删除；用 Obsidian 打开该文件夹可看图谱，也可以直接改文件。
 
-- 资料库只存文字。截图由当前 AI 读出文字（看不了图的模型用 Windows 本机识别），**默认不留图**；读不出文字就不记录
-- 想留图：`LibraryImageDir=` 填一个文件夹，打码后的图存到那里，记录里放链接（相对路径按资料库文件夹算）
-- 位置：默认 `%LOCALAPPDATA%\quickAI\library`，`LibraryDir=` 可改。**里面有别人的聊天内容**；放进同步盘或 Obsidian 同步时会一起上传
+- 备忘录只存文字。截图由当前 AI 读出文字（看不了图的模型用 Windows 本机识别），**默认不留图**；读不出文字就不记录
+- 想留图：`LibraryImageDir=` 填一个文件夹，打码后的图存到那里，记录里放链接（相对路径按备忘录文件夹算）
+- 位置：默认 `%LOCALAPPDATA%\quickAI\library`。记录和图片文件夹在备忘录页的“存放位置”里改（对应 `LibraryDir=`、`LibraryImageDir=`），换文件夹不搬已有内容。**里面有别人的聊天内容**；放进同步盘或 Obsidian 同步时会一起上传
 - 存入时内容就会发给当前 AI 做整理（截图发打码后的图；当前模型看不了图时只发本机识别的文字）
 - `Library=0` 整个关闭；快捷键 `KeepHotkey=`
 - 终端里按快捷键不发 Ctrl+C，直接进截图
@@ -194,9 +194,9 @@ BusyText=润色中…
 
 ### 插件页
 
-托盘 →“插件”。分三组：
+工作窗口 →“插件”。分三组：
 
-- **功能**：资料库、缩写替换。开关立即生效
+- **功能**：备忘录、缩写替换。开关立即生效
 - **已安装 · 轮盘项目**：`modules\` 里的每个文件夹。可停用（记在 `actions.ini` 的 `DisabledPlugins=`）；非内置的可卸载（移到回收站）
 - **未安装**：`examples\` 里的示例。“从文件夹安装…”可装别处的插件
 
@@ -279,11 +279,12 @@ lib\WinOcr.ahk           Windows 自带文字识别（进程内直接调用 WinR
 ui\files.js              聊天窗口拖入文件的读取（文本 / PDF / docx / pptx / xlsx / 图片）
 ui\vendor\pdfjs\         第三方：pdf.js 4.10.38（Apache-2.0），提取 PDF 文字
 lib\SettingsWindow.ahk   设置窗口（页面在 ui\settings.html）
+lib\Panels.ahk           工作窗口左栏页面的扩展点（样式 ui\panels.css）
 lib\ClaudeRunner.ahk     CLI 路径检测（直接查 PATH）与 Claude 报错提示
 lib\Windows.ahk          WebView2 不可用时的备用原生窗口
 lib\Config.ahk, Json.ahk 配置读取、JSON 解析
 lib\WebView2\, Promise.ahk, ComVar.ahk   第三方：thqby/ahk2_lib（MIT）；WebView2Loader.dll 来自微软 NuGet 包
-tests\                   quickAI 测试。switchtest / workspacetest / batch2test / librarytest 先运行 python tests\api_mock.py 18765；updatetest 需联网；paneltest（插件页、资料库页）直接运行；real* 调用真实 AI。结果写入同名 _result.txt
+tests\                   quickAI 测试。switchtest / workspacetest / batch2test / librarytest 先运行 python tests\api_mock.py 18765；updatetest 需联网；paneltest（备忘录页、插件页）直接运行；real* 调用真实 AI。结果写入同名 _result.txt
 ```
 
 ## 引擎：本地 agent 与 API
@@ -383,7 +384,7 @@ Chat with AI 的标题会显示当前引擎。点“✂ 截图”或按 Ctrl+Shi
 
 | 位置 | 内容 |
 | --- | --- |
-| `features/library/` | 资料库：`Store` 文件格式、`Search` 查找、`Organize` 归类合并、`Recall` 聊天时调取、`library.ahk` 入口 |
+| `features/library/` | 备忘录：`Store` 文件格式、`Search` 查找、`Organize` 归类合并、`Recall` 聊天时调取、`library.ahk` 入口 |
 | `features/mosaic/` | 截图打码 |
 | `features/plugins/` | 插件页 |
 | `lib/` | 公共部分：窗口、AI 引擎、配置、历史等 |
@@ -393,7 +394,7 @@ Chat with AI 的标题会显示当前引擎。点“✂ 截图”或按 Ctrl+Shi
 - 页面样式：字号、圆角、颜色、输入框只用 `ui/base.css` 里定义的；改完运行 `tests\gallery.ahk` 截全部页面对照
 - 新功能放 `features/<名字>/`，自己读 `actions.ini` 里的设置（`cfg.general`）
 - 提示词里涉及个人信息（身份、单位、研究方向等）的写在 `modules/<模块>/prompt.local.md`：不提交，存在时优先于 `prompt.md`。仓库里只放通用版
-- 要接进聊天窗口用 `lib/ChatPlugins.ahk`，要在设置窗口加一页用 `lib/SettingsPages.ahk`；不要把功能代码写进窗口类
+- 要接进聊天窗口用 `lib/ChatPlugins.ahk`，要在工作窗口加一页用 `lib/Panels.ahk`；不要把功能代码写进窗口类
 - `lib/` 里的代码不引用 `features/`
 - 较早的功能（翻译、词典、缩写、文件）还在 `lib/` 里，改到时再拆出来
 

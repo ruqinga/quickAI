@@ -1,11 +1,11 @@
-; 插件页：哪些装了、哪些没装、哪些在运行；启用、停用、安装、卸载。页面：ui\plugins-page.js
+﻿; 插件页：哪些装了、哪些没装、哪些在运行；启用、停用、安装、卸载。页面：ui\plugins-page.js
 ; 轮盘上的项目 = modules\ 里的文件夹；没安装的示例在 examples\；停用的记在 actions.ini 的 DisabledPlugins。
 
 class PluginsPage {
     static BUILTIN := Map("01-translate", 1, "02-chat", 1, "03-dictionary", 1, "04-keep", 1)
     ; 不在轮盘上或不只在轮盘上的功能；module = 跟着它一起开关的轮盘项目
     static FEATURES := [
-        {id: "library", name: "资料库", desc: "聊天、邮件随手记（Ctrl+Alt+R），提问时自动查", key: "Library", module: "04-keep", open: "查看内容"},
+        {id: "library", name: "备忘录", desc: "聊天、邮件随手记（Ctrl+Alt+R），提问时自动查", key: "Library", module: "04-keep", open: "查看内容"},
         {id: "snippets", name: "缩写替换", desc: "打 `;date 之类的缩写，自动换成整段话", key: "Snippets", module: "", open: "编辑规则"}]
     static confirm := (text) => MsgBox(text, "quickAI 插件", "YesNo Icon! Default2") = "Yes"   ; 测试时替换
 
@@ -48,7 +48,7 @@ class PluginsPage {
                 , "enabled", on ? 1 : 0, "state", on ? "运行中" : "已停用", "open", f.open))
         }
         for id in PluginsPage.Folders(root "\modules") {
-            if (id = "04-keep")   ; 随“资料库”开关
+            if (id = "04-keep")   ; 随“备忘录”开关
                 continue
             a := AppConfig.LoadModule(root "\modules\" id)
             on := !off.Has(id)
@@ -137,7 +137,7 @@ class PluginsPage {
     }
 
     static OnMessage(win, m) {
-        app := win.app, id := m.Get("id", ""), error := ""
+        app := win.app.HasOwnProp("root") ? win.app.root : win.app, id := m.Get("id", ""), error := ""
         switch m["type"] {
             case "pluginsList":
             case "pluginToggle":
@@ -170,4 +170,4 @@ class PluginsPage {
     }
 }
 
-SettingsPages.Add(PluginsPage)
+Panels.Add(PluginsPage)

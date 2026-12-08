@@ -1,4 +1,4 @@
-﻿; 用真实的 Claude 验证资料库：判断新的 / 重复 / 有更新，几天后换个说法能问到（消耗少量额度）。
+﻿; 用真实的 Claude 验证备忘录：判断新的 / 重复 / 有更新，几天后换个说法能问到（消耗少量额度）。
 ; 内容都是编的测试句子，存在临时文件夹。结果写入 reallibrarytest_result.txt
 #Requires AutoHotkey v2.0
 #SingleInstance Force
@@ -13,7 +13,7 @@ Persistent
 #Include ..\lib\ScreenSnip.ahk
 #Include ..\features\library\library.ahk
 
-TestStart(A_ScriptDir "\reallibrarytest_result.txt", "用真实的 Claude 记录和查询资料库（消耗少量额度）")
+TestStart(A_ScriptDir "\reallibrarytest_result.txt", "用真实的 Claude 记录和查询备忘录（消耗少量额度）")
 OnError(TestCrash)
 SetTimer(() => (W("TIMEOUT"), ExitApp(1)), -400000)
 OnExit((*) => WarmPool.Shutdown())

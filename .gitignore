@@ -15,6 +15,7 @@ tests/*.png
 node_modules/
 # 设计稿、宣传视频与生成的协议 schema（体积大，不随仓库发布）
 design/
+promo/
 tests/codex-schema/
 tests/settings_rect.txt
 tests/*-result.txt

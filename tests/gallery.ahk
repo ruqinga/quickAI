@@ -1,4 +1,4 @@
-; quickAI 界面预览：把每个页面各截一张图（tests\gallery_*.png），改样式后对照检查。
+﻿; quickAI 界面预览：把每个页面各截一张图（tests\gallery_*.png），改样式后对照检查。
 ; 先运行 python tests\api_mock.py 18765；内容都是编的，用临时文件夹。截图期间请不要动鼠标。
 #Requires AutoHotkey v2.0
 #SingleInstance Force
@@ -118,10 +118,13 @@ Main() {
         ws := WorkspaceWindow.current
     Ready(ws, 1500), Snap(ws, "workspace"), ws.Close()
 
+    ws := WorkspaceWindow.Open(app, "", "library")
+    Ready(ws, 1500), Snap(ws, "library")
+    ws.ShowPage("plugins"), Sleep(800), Snap(ws, "plugins")
+    ws.Close()
+
     set := SettingsWindow.Open(app)
     Ready(set, 1500), Snap(set, "settings")
-    set.ShowPage("plugins"), Sleep(800), Snap(set, "plugins")
-    set.ShowPage("library"), Sleep(800), Snap(set, "library")
     set.Close()
 
     fresh := {title: "周末聚餐", summary: "- 周日晚上七点聚餐`n- 地点在老地方", tags: [], keywords: [], related: []
@@ -130,7 +133,7 @@ Main() {
     Ready(ask), Snap(ask, "confirm"), ask.decided := true, ask.Close()
 
     png := "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGPQyHuGFTEMLQkA72RfATlaKPcAAAAASUVORK5CYII="
-    mo := MosaicWindow({b64: png, w: 360, h: 160}, 500, 100, (*) => 0, "存入资料库")
+    mo := MosaicWindow({b64: png, w: 360, h: 160}, 500, 100, (*) => 0, "记到备忘录")
     Ready(mo), Snap(mo, "mosaic"), mo.Close()
     TestEnd()
 }

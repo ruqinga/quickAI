@@ -1,14 +1,18 @@
-; 工作窗口：聊天窗口 + 历史记录（自动分类、搜索、回收站）+ 可收起的资料面板。
+﻿; 工作窗口：聊天窗口 + 历史记录（自动分类、搜索、回收站）+ 可收起的资料面板。
 ; 页面就是 ui\chat.html（#workspace 时显示两侧栏，逻辑在 ui\workspace.js）。
+#Include Panels.ahk
+
 class WorkspaceWindow extends WebChatWindow {
     static current := ""
 
-    static Open(app, id := "") {
+    static Open(app, id := "", page := "") {
         w := WorkspaceWindow.current
         if (w && w.gui) {
             try WinActivate("ahk_id " w.gui.Hwnd)
             if (id != "")
                 w.Load(id)
+            if (page != "")
+                w.ShowPage(page)
             return w
         }
         MouseGetPos(&mx, &my)
@@ -18,8 +22,12 @@ class WorkspaceWindow extends WebChatWindow {
         w.PostList()
         if (id != "")
             w.Load(id)
+        if (page != "")
+            w.ShowPage(page)
         return w
     }
+
+    ShowPage(page) => this.Post(Map("type", "page", "page", page))
 
     static ChatAction(app) {
         for a in app.cfg.actions
@@ -129,10 +137,11 @@ class WorkspaceWindow extends WebChatWindow {
                     this.Post(Map("type", "rulesSaved", "ok", 0, "error", e.Message))
             case "openSettings":
                 (this.app.HasOwnProp("root") ? this.app.root : this.app).ShowSettings()
-            case "openPlugins":
-                (this.app.HasOwnProp("root") ? this.app.root : this.app).ShowSettings("plugins")
             default:
-                super.OnMessage(m)
+                if !Panels.OnMessage(this, m)
+                    super.OnMessage(m)
+                else if (m["type"] = "pluginToggle")
+                    ChatPlugins.Init(this)   ; 开关了功能：对话页上的对应控件跟着变
         }
     }
 

@@ -1,4 +1,4 @@
-// 工作窗口的两侧栏：历史记录（分类、搜索、回收站）、资料面板、分类规则。
+// 工作窗口：左栏页面切换、历史记录（分类、搜索、回收站）、资料面板、分类规则。
 // 与 chat.html 共用对话区；地址带 #workspace 时启用。
 (() => {
   if (location.hash !== '#workspace') return;
@@ -28,6 +28,35 @@
     m.style.top = Math.min(y, innerHeight - m.offsetHeight - 8) + 'px';
   }
   document.addEventListener('mousedown', e => { if (!e.target.closest('#menu')) $('menu')?.remove(); });
+
+  window.contextMenu = menu;
+
+  // ---- 左栏页面：“对话”是本页内容，其它页由各自的脚本用 addPage 按引入顺序加进来 ----
+  const pages = new Map([['chat', {}]]);
+  function showPage(id) {
+    if (!pages.has(id)) id = 'chat';
+    for (const [key, p] of pages) if (p.element) p.element.hidden = key !== id;
+    for (const e of document.querySelectorAll('[data-chat]')) e.hidden = id !== 'chat';
+    for (const b of document.querySelectorAll('#ribbon [data-nav]')) b.classList.toggle('on', b.dataset.nav === id);
+    $('menu')?.remove();
+    pages.get(id).onShow?.();
+  }
+  window.showPage = showPage;
+  window.addPage = (id, label, onShow) => {
+    const section = el('section', 'page scroll');
+    section.dataset.page = id;
+    section.hidden = true;
+    document.querySelector('.shell').append(section);
+    const b = el('button', '', label);
+    b.dataset.nav = id;
+    b.onclick = () => showPage(id);
+    $('nav-settings').before(b);
+    pages.set(id, { element: section, onShow });
+    return section;
+  };
+  document.querySelector('[data-nav=chat]').onclick = () => showPage('chat');
+  // 拖文件进来是要聊它：回到对话页
+  document.addEventListener('dragenter', e => { if (e.dataTransfer?.types.includes('Files')) showPage('chat'); });
 
   function row(item) {
     const r = el('div', 'item' + (item.id === current ? ' on' : ''));
@@ -121,10 +150,11 @@
   $('search').oninput = render;
   $('trash').onclick = () => { showTrash = !showTrash; render(); };
   $('nav-settings').onclick = () => host.send('openSettings');
-  $('nav-plugins').onclick = () => host.send('openPlugins');
 
   host.on(m => {
-    if (m.type === 'list') {
+    if (m.type === 'page') showPage(m.page);
+    else if (m.type === 'load') showPage('chat');
+    else if (m.type === 'list') {
       ({ items, trash, categories, current } = m);
       enabled = !!m.enabled;
       render();

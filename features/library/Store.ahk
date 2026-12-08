@@ -1,4 +1,4 @@
-﻿; 资料库的存储格式：只管读写文件，不管查找和 AI。
+﻿; 备忘录的存储格式：只管读写文件，不管查找和 AI。
 ;
 ; 一条知识一个 Markdown 文件（可以直接用 Obsidian 打开看图谱，换别的工具也能读）。
 ;
@@ -14,7 +14,7 @@
 class Library {
     static dir := ""          ; 空 = 不启用
     static enabled := true
-    static imageDir := ""     ; 空 = 不留图片，只记文字；相对路径按资料库文件夹算
+    static imageDir := ""     ; 空 = 不留图片，只记文字；相对路径按备忘录文件夹算
 
     static On() => Library.dir != "" && Library.enabled
 

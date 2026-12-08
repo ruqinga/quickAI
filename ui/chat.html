@@ -5,6 +5,7 @@
 <title>quickAI</title>
 <link rel="stylesheet" href="base.css">
 <link rel="stylesheet" href="workspace.css">
+<link rel="stylesheet" href="panels.css">
 <style>
   #log { flex: 1; min-height: 0; padding: 22px 26px 10px; }
   .context { background: var(--soft); padding: 0 14px; border-block: 11px solid var(--soft); border-radius: var(--r); font-size: var(--fs-xs); color: var(--sub);
@@ -51,15 +52,15 @@
   </div>
   <div class="shell">
   <nav id="ribbon" class="ws">
-    <button class="on">对话</button><button id="nav-plugins">插件</button><button id="nav-settings" class="end">设置</button>
+    <button class="on" data-nav="chat">对话</button><button id="nav-settings" class="end">设置</button>
   </nav>
-  <aside id="side" class="ws">
+  <aside id="side" class="ws" data-chat>
     <button class="btn" id="new-chat">＋ 新对话</button>
     <input id="search" placeholder="搜索历史记录…" aria-label="搜索历史记录">
     <div id="history" class="scroll"></div>
     <div class="foot"><button id="edit-rules">调整分类规则</button><button id="trash">🗑 回收站</button></div>
   </aside>
-  <div class="column">
+  <div class="column" data-chat>
   <div id="log" class="scroll selectable"></div>
   <div id="drop" hidden>松开鼠标，添加文件<small>基于文件内容讨论 · 文本、代码、PDF、Word、PPT、Excel、图片</small></div>
   <div class="composer">
@@ -74,7 +75,7 @@
     </div>
   </div>
   </div>
-  <section id="panel" class="ws"><button id="handle">‹ 资料</button><div id="materials"></div></section>
+  <section id="panel" class="ws" data-chat><button id="handle">‹ 资料</button><div id="materials"></div></section>
   </div>
   <div id="rules" hidden><div class="card">
     <b>分类规则</b>
@@ -353,6 +354,8 @@
 </script>
 <script src="workspace.js"></script>
 <script src="library-chat.js"></script>
+<script src="library-page.js"></script>
+<script src="plugins-page.js"></script>
 <script>
   host.send('ready');
 </script>
