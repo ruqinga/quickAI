@@ -1,10 +1,15 @@
 ﻿// 与 AutoHotkey 宿主通信
+// 嵌在别的页面里（如翻译窗口里的查词标签）时，发给宿主的消息交给上层页面转发：qa=1 上行，qa=2 下行
+const framed = window.parent !== window;
 const host = {
-  send(type, data = {}) { window.chrome?.webview?.postMessage({ type, ...data }); },
+  send(type, data = {}) {
+    if (framed) parent.postMessage({ qa: 1, msg: { type, ...data } }, '*');
+    else window.chrome?.webview?.postMessage({ type, ...data });
+  },
   on(fn) {
-    window.chrome?.webview?.addEventListener('message', e => {
-      try { fn(e.data); } catch (err) { host.send('jserror', { message: String(err && err.stack || err) }); }
-    });
+    const guarded = data => { try { fn(data); } catch (err) { host.send('jserror', { message: String(err && err.stack || err) }); } };
+    if (framed) window.addEventListener('message', e => { if (e.data?.qa === 2) guarded(e.data.msg); });
+    else window.chrome?.webview?.addEventListener('message', e => guarded(e.data));
   },
 };
 window.addEventListener('error', e => host.send('jserror', { message: e.message + ' @' + e.lineno }));
@@ -15,6 +20,25 @@ window.addEventListener('dragover', e => {
 });
 window.addEventListener('drop', e => e.preventDefault());
 const $ = id => document.getElementById(id);
+// 线条图标（24 视口，颜色跟随文字）：对话、工作、翻译/查词、备忘录、插件
+const ICONS = {
+  chat: '<path d="M4 5.5h16v11H10l-4.5 3.5v-3.5H4z"/><path d="M8 10h8M8 13h5"/>',
+  work: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M7.5 10l3 2.2-3 2.2M13 15h4"/>',
+  translate: '<path d="M4 6h9M8.5 4v2M6 6c.5 3 2.5 5.500 5.500 7M11 6c-.5 3-3 5.500-6.500 7"/><path d="M13 20l3.500-9 3.500 9M14.200 17.500h4.600"/>',
+  note: '<path d="M6 3.500h9l3.500 3.500v13.500H6z"/><path d="M14.500 3.500V7.500h4M9 12h6M9 15.500h6"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3.500v2.500M12 18v2.500M3.500 12H6M18 12h2.500M6 6l1.800 1.800M16.200 16.200L18 18M18 6l-1.800 1.800M7.800 16.200L6 18"/>',
+  plug: '<path d="M9 3.500v4M15 3.500v4M6.500 7.500h11v3.500a5.500 5.500 0 0 1-11 0zM12 16.500V20.500"/>',
+};
+const icon = (name, size = 18) => `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+// 轻提示：可恢复的操作直接执行，用它告诉结果，不弹确认框
+function toast(text) {
+  document.getElementById('toast')?.remove();
+  const t = document.createElement('div');
+  t.id = 'toast'; t.setAttribute('role', 'status'); t.textContent = text;
+  document.body.append(t);
+  setTimeout(() => t.remove(), 3500);
+}
+host.on(m => { if (m.type === 'toast') toast(m.text); });
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // 顶栏：拖动窗口、红绿灯

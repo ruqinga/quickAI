@@ -31,7 +31,7 @@ class SettingsWindow extends WebWindow {
             apis.Push(Map("name", e.name, "baseUrl", e.baseUrl, "apiKey", e.apiKey, "model", e.model, "vision", e.vision ? 1 : 0))
         return Map("type", "init"
             , "cfg", Map("Provider", c.provider
-                , "ClaudePath", c.claudePathSetting, "ExtraArgs", c.extraArgs, "Warm", c.warm
+                , "ClaudePath", c.claudePathSetting, "ExtraArgs", c.extraArgs, "Warm", c.warm, "AutoUpdate", c.autoUpdate
                 , "CodexPath", c.codexPathSetting, "CodexModel", c.codexModel, "CodexWarm", c.codexWarm
                 , "LongPressMs", c.longPressMs, "EnableLongPress", c.enableLongPress, "EnableCtrlRButton", c.enableCtrlRButton
                 , "KeyHotkey", c.keyHotkey, "MenuStyle", c.menuStyle, "TimeoutSec", c.timeoutSec, "Debug", c.debug)
@@ -114,6 +114,8 @@ class SettingsWindow extends WebWindow {
                 Update.Check(r => this.gui ? this.Post(Map("type", "update", "state", r.state, "text", r.text)) : 0)
             case "openUpdatePage":
                 Run(Update.pageUrl)
+            case "applyUpdate":
+                this.app.ApplyUpdate()
             case "save":
                 this._Save(m["values"], m["agents"], m["apis"], m.Get("startup", 0))
             case "pause":
@@ -136,7 +138,7 @@ class SettingsWindow extends WebWindow {
         for k in ["Provider", "ClaudePath", "CodexPath", "CodexModel", "KeyHotkey", "MenuStyle"]
             values[k] := get(k)
         values["ExtraArgs"] := Trim(String(v.Get("ExtraArgs", "")))   ; 参数里可能有引号，不去掉
-        for k in ["Warm", "CodexWarm", "EnableLongPress", "EnableCtrlRButton"]
+        for k in ["Warm", "AutoUpdate", "CodexWarm", "EnableLongPress", "EnableCtrlRButton"]
             values[k] := v.Get(k, 0) ? 1 : 0
 
         for k in ["LongPressMs", "TimeoutSec"] {

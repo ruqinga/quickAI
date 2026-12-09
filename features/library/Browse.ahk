@@ -1,7 +1,6 @@
 ; 工作窗口的“备忘录”页：列表、搜索、单条详情、删除、存放位置。页面：ui\library-page.js
 
 class LibraryPage {
-    static confirm := (text) => MsgBox(text, "quickAI 备忘录", "YesNo Icon! Default2") = "Yes"   ; 测试时替换
     static pickDir := (start, title) => DirSelect("*" start, 3, title)                         ; 测试时替换
 
     static Find(id) {
@@ -73,10 +72,12 @@ class LibraryPage {
                 LibraryFeature.OpenFolder()
                 return true
             case "libDelete":
-                ask := LibraryPage.confirm
-                win.gui.Opt("+OwnDialogs")
-                if ((n := LibraryPage.Find(m.Get("id", ""))) && ask("删除记录「" n.title "」？`n文件会移到回收站。"))
-                    try FileRecycle(n.path)
+                ; 文件进回收站，随时能找回：直接删，用轻提示告知，不弹确认
+                if (n := LibraryPage.Find(m.Get("id", "")))
+                    try {
+                        FileRecycle(n.path)
+                        win.Post(Map("type", "toast", "text", "已删除「" n.title "」，文件在回收站"))
+                    }
             case "libPickDir":
                 images := m.Get("which", "") = "images"
                 pick := LibraryPage.pickDir

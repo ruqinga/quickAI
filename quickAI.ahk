@@ -113,6 +113,7 @@ class QuickAIApp {
 
         this.SetupTray()
         this.LoadConfig(true)   ; 启动时弹通知，确认已在运行
+        SetTimer(() => this.AutoCheckUpdate(), -20000)
     }
 
     LoadConfig(notify := true) {
@@ -383,7 +384,7 @@ class QuickAIApp {
         }
         if (a.type = "dictionary") {
             if this.useWeb
-                WebDictionaryWindow.Open(text, mx, my)
+                WebTranslateWindow.Open(this, a, text, mx, my)
             else
                 MsgBox("查词需要 Microsoft Edge WebView2 Runtime。", APP_NAME)
             return
@@ -411,10 +412,10 @@ class QuickAIApp {
             return
         }
         if this.useWeb {
-            if (a.type = "chat")
+            if (a.type = "chat" || a.type = "work")
                 WebChatWindow(this, a, text, mx, my)
             else if (a.type = "translate")
-                WebTranslateWindow(this, a, text, mx, my)
+                WebTranslateWindow.Open(this, a, text, mx, my)
             else
                 WebResultWindow(this, a, text, mx, my)
             return
@@ -437,8 +438,27 @@ class QuickAIApp {
         return copy
     }
 
+    ; Work with AI：只有 Claude 引擎能用工具。读类工具直接放行，其余（写文件、执行命令…）由界面问用户
+    WorkArgs() {
+        a := RegExReplace(Trim(this.cfg.extraArgs), '--tools\s+("[^"]*"|\S+)')
+        return Trim(a ' --permission-mode default --permission-prompt-tool stdio --allowedTools "Read,Glob,Grep"')
+    }
+
+    WorkDir() {
+        d := this.cfg.workDir
+        return (d != "" && DirExist(d)) ? d : A_MyDocuments
+    }
+
     NewSession(action, sessionId := "") {
         p := this.cfg.provider
+        if (action.HasOwnProp("type") && action.type = "work") {
+            if (p = "codex")
+                return CodexSession(this.codexPath, this.cfg.codexModel, sessionId, true, this.WorkDir())
+            if (p != "claude")
+                return TurnSession("Work with AI 需要 Claude 或 Codex 引擎（其它引擎不能调用工具）。请在窗口顶部切换引擎。")
+            args := this.WorkArgs()
+            return ClaudeSession(this.claudePath, sessionId != "" ? args " --resume " sessionId : args, false, this.WorkDir())
+        }
         if (p = "codex") {
             if (sessionId != "")
                 return CodexSession(this.codexPath, this.cfg.codexModel, sessionId)
@@ -580,6 +600,35 @@ class QuickAIApp {
         TrayTip(on ? "调试模式已开启，记录在 " DATA_DIR "\menu.log" : "调试模式已关闭", APP_NAME)
     }
 
+    ; 启动后台悄悄检查一次；只有发现新版才打扰
+    AutoCheckUpdate() {
+        if (!this.cfg.autoUpdate || !this.useWeb || A_IsCompiled)
+            return
+        Update.Check(r => r.state = "newer" ? this.OfferUpdate(r.text) : 0)
+    }
+
+    OfferUpdate(text) {
+        if (MsgBox(text "`n现在下载并更新吗？（你的设置和备忘录不会被改动，更新后自动重启）", APP_NAME, "YesNo Iconi") = "Yes")
+            this.ApplyUpdate()
+    }
+
+    ApplyUpdate() {
+        if (this.HasOwnProp("updating") && this.updating)
+            return
+        this.updating := true
+        TrayTip("正在下载更新…", APP_NAME)
+        Update.Apply(done)
+        done(ok, err) {
+            this.updating := false
+            if !ok {
+                MsgBox("更新失败：" err "`n可以到 " Update.pageUrl " 手动下载。", APP_NAME, "Icon!")
+                return
+            }
+            MsgBox("更新完成，quickAI 将重新启动。", APP_NAME, "Iconi T5")
+            Reload()
+        }
+    }
+
     CheckUpdate() {
         if !this.useWeb {   ; 没有 WebView2 时无法联网查询：直接打开项目页面
             Run(Update.pageUrl)
@@ -589,8 +638,8 @@ class QuickAIApp {
         done(r) {
             if (r.state != "newer")
                 TrayTip(r.text, APP_NAME)
-            else if (MsgBox(r.text "`n打开下载页面吗？", APP_NAME, "YesNo Iconi") = "Yes")
-                Run(Update.pageUrl)
+            else
+                this.OfferUpdate(r.text)
         }
     }
 

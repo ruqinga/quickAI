@@ -2,12 +2,11 @@
 ; 轮盘上的项目 = modules\ 里的文件夹；没安装的示例在 examples\；停用的记在 actions.ini 的 DisabledPlugins。
 
 class PluginsPage {
-    static BUILTIN := Map("01-translate", 1, "02-chat", 1, "03-dictionary", 1, "04-keep", 1)
+    static BUILTIN := Map("01-translate", 1, "02-chat", 1, "03-work", 1, "04-keep", 1)
     ; 不在轮盘上或不只在轮盘上的功能；module = 跟着它一起开关的轮盘项目
     static FEATURES := [
         {id: "library", name: "备忘录", desc: "聊天、邮件随手记（Ctrl+Alt+R），提问时自动查", key: "Library", module: "04-keep", open: "查看内容"},
         {id: "snippets", name: "缩写替换", desc: "打 `;date 之类的缩写，自动换成整段话", key: "Snippets", module: "", open: "编辑规则"}]
-    static confirm := (text) => MsgBox(text, "quickAI 插件", "YesNo Icon! Default2") = "Yes"   ; 测试时替换
 
     static Root(app) {
         SplitPath(app.configPath, , &dir)
@@ -126,10 +125,7 @@ class PluginsPage {
         dir := PluginsPage.Root(app) "\modules\" id
         if (PluginsPage.BUILTIN.Has(id) || !(id ~= "^[^\\/:]+$") || id ~= "^\.+$" || !DirExist(dir))
             return "这个项目不能卸载。"
-        ask := PluginsPage.confirm
-        if !ask("卸载插件「" AppConfig.LoadModule(dir).name "」？`n文件夹会移到回收站。")
-            return ""
-        try FileRecycle(dir)
+        try FileRecycle(dir)   ; 进回收站，可找回：不再确认
         catch as e
             return "卸载失败：" e.Message
         app.LoadConfig(false)
@@ -147,6 +143,8 @@ class PluginsPage {
                     error := PluginsPage.Install(app, PluginsPage.Root(app) "\examples\" id)
             case "pluginUninstall":
                 error := PluginsPage.Uninstall(app, id)
+                if (error = "")
+                    win.Post(Map("type", "toast", "text", "已卸载，文件夹在回收站"))
             case "pluginAdd":
                 win.gui.Opt("+OwnDialogs")
                 source := FileSelect("D", , "选择插件文件夹（里面有 module.ini）")

@@ -63,7 +63,8 @@ class History {
     }
 
     ; 列表用的摘要，按更新时间从新到旧
-    static List(trash := false) {
+    ; kind：空 = 全部；"work" = 只要 Work with AI 的记录；"chat" = 其余（对话与它分开存放、分开显示）
+    static List(trash := false, kind := "") {
         out := [], keys := ""
         byKey := Map()
         if !History.On()
@@ -71,6 +72,8 @@ class History {
         loop files History.dir "\*.json" {
             rec := History.Load(SubStr(A_LoopFileName, 1, -5))
             if (!rec || (rec["deleted"] != "") != trash)
+                continue
+            if (kind != "" && (rec["type"] = "work") != (kind = "work"))
                 continue
             text := ""
             for t in rec["turns"] {

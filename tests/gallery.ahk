@@ -109,8 +109,7 @@ Main() {
     res := WebResultWindow(app, one, "He go to school.", 500, 100)
     Ready(res), Idle(res), Snap(res, "result"), res.Close()
 
-    WebDictionaryWindow.Open("memory", 500, 100)
-    dic := WebDictionaryWindow.current
+    dic := WebTranslateWindow.Open(app, Action("translate"), "memory", 500, 100)
     Ready(dic, 2500), Snap(dic, "dictionary"), dic.Close()
 
     ws := WorkspaceWindow.Open(app)

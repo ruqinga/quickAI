@@ -5,7 +5,8 @@
 body.workspace .shell { flex-direction: row; }
 body.workspace #ribbon { display: flex; flex: none; width: 56px; flex-direction: column; align-items: center; gap: 6px;
   padding: 10px 0; background: var(--soft); border-right: 1px solid var(--line); }
-#ribbon button { border: 0; background: none; color: var(--sub); font-size: var(--fs-xs); width: 44px; padding: 7px 0; border-radius: var(--r); }
+#ribbon button { border: 0; background: none; color: var(--sub); font-size: var(--fs-xs); width: 48px; padding: 7px 0 6px; border-radius: var(--r);
+  display: flex; flex-direction: column; align-items: center; gap: 3px; line-height: 1.2; }
 #ribbon button:hover, #ribbon button.on { background: #fff; color: var(--accent); }
 #ribbon .end { margin-top: auto; }
 

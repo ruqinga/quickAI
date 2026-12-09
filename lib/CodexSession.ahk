@@ -1,13 +1,22 @@
 ﻿; Codex app-server adapter. Shares the existing pipe pump and window callbacks.
 class CodexSession extends ClaudeSession {
-    __New(path, model := "", threadId := "") {
-        this.model := model, this.threadId := threadId
+    ; work = true：Work with AI。允许在工作文件夹里改文件、执行命令，但每次都经 onPermission 问用户（approvalPolicy untrusted）
+    __New(path, model := "", threadId := "", work := false, cwd := "") {
+        this.model := model, this.threadId := threadId, this.work := work
         this.ready := false, this.pendingInput := "", this.nextId := 10
         this.finalText := ""
-        super.__New(path, "", true)
+        super.__New(path, "", true, cwd)
         if this.Alive()
             this._Send(Map("id", 1, "method", "initialize", "params",
                 Map("clientInfo", Map("name", "quickAI", "version", "1.0"))))
+    }
+
+    ; 回应授权请求：允许 / 拒绝（拒绝后 Codex 会继续这一轮，不会中断）
+    RespondPermission(id, allow, input := "", message := "") {
+        if (this.waiting > 0)
+            this.waiting--
+        this.deadline := A_TickCount + (this.HasOwnProp("timeoutSec") ? this.timeoutSec : 120) * 1000
+        this._Send(Map("id", id, "result", Map("decision", allow ? "accept" : "decline")))
     }
 
     _Send(message) {
@@ -76,9 +85,11 @@ class CodexSession extends ClaudeSession {
             }
             if (id = 1) {
                 this._Send(Map("method", "initialized", "params", Map()))
-                p := Map("cwd", ClaudeSession.workDir, "approvalPolicy", "never",
-                    "sandbox", "read-only", "baseInstructions",
-                    "You are quickAI, a translation and chat assistant. Answer the user's request directly. Do not run commands or use tools.")
+                p := this.work
+                    ? Map("cwd", this.cwd, "approvalPolicy", "untrusted", "sandbox", "workspace-write")
+                    : Map("cwd", ClaudeSession.workDir, "approvalPolicy", "never",
+                        "sandbox", "read-only", "baseInstructions",
+                        "You are quickAI, a translation and chat assistant. Answer the user's request directly. Do not run commands or use tools.")
                 if (this.model != "")
                     p["model"] := this.model
                 if (this.threadId != "")
@@ -91,11 +102,32 @@ class CodexSession extends ClaudeSession {
             return
         }
         method := d.Get("method", ""), p := d.Get("params", Map())
+        ; Work with AI：命令执行 / 文件修改的授权请求交给界面，由用户决定
+        if (d.Has("id") && this.work && this.onPermission
+            && (method = "item/commandExecution/requestApproval" || method = "item/fileChange/requestApproval")) {
+            isCmd := method = "item/commandExecution/requestApproval"
+            input := isCmd ? Map("command", String(p.Get("command", ""))) : Map("file_path", String(p.Get("reason", "")) != "" ? p["reason"] : "（Codex 要修改文件）")
+            this.waiting++
+            req := {id: d["id"], tool: isCmd ? "PowerShell" : "Edit", input: input, description: String(p.Get("reason", ""))}
+            try (this.onPermission)(req)
+            catch
+                this.RespondPermission(d["id"], false, input)
+            return
+        }
         ; Never leave server requests waiting for a UI that quickAI does not expose.
         if d.Has("id") {
             this._Send(Map("id", d["id"], "error", Map("code", -32601,
                 "message", "quickAI does not support tool or approval requests")))
             return
+        }
+        if (method = "item/started" && this.onTool) {
+            item := p.Get("item", Map()), kind := item.Get("type", "")
+            try {
+                if (kind = "commandExecution")
+                    (this.onTool)("PowerShell", Map("command", String(item.Get("command", ""))))
+                else if (kind = "fileChange")
+                    (this.onTool)("Edit", Map())
+            }
         }
         if (method = "item/agentMessage/delta" && this.busy) {
             delta := p.Get("delta", "")

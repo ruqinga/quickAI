@@ -8,8 +8,12 @@ class ClaudeSession {
     static all := Map()          ; pid → session，退出时统一清理
     static workDir := A_Temp
 
-    __New(claudePath, args, codex := false) {
+    __New(claudePath, args, codex := false, cwd := "") {
         this.args := args
+        this.cwd := cwd          ; 工作目录（空 = 临时目录）；Work with AI 用用户指定的文件夹
+        this.onPermission := ""  ; fn(req) → 需要用户决定时调用；req 见 _OnLine
+        this.onTool := ""        ; fn(name, input) → 模型开始使用某个工具
+        this.waiting := 0        ; 正在等用户决定的授权请求数（期间不算超时）
         this.pid := 0, this.hProc := 0, this.hIn := 0, this.hOut := 0
         this.busy := false, this.closed := false
         this.failed := ""
@@ -26,6 +30,9 @@ class ClaudeSession {
             return
         }
         base := '-p --input-format stream-json --output-format stream-json --verbose --include-partial-messages ' args
+        ; 没给工具时先告诉模型，免得它尝试调用后把调用格式当文字输出
+        if (!codex && args ~= '--tools\s+""')
+            base .= ' --append-system-prompt "You have no tools in this chat: you cannot read files, open programs or run commands. Never write tool-call markup. If the request needs that, say so briefly and ask the user to paste the content or drop the file into the window."'
         if codex
             base := "app-server --stdio"
         cmd := (claudePath ~= "i)\.(cmd|bat)$")
@@ -70,7 +77,7 @@ class ClaudeSession {
         pi := Buffer(24, 0)
         cl := Buffer(StrLen(cmd) * 2 + 2), StrPut(cmd, cl, "UTF-16")
         ok := DllCall("CreateProcessW", "Ptr", 0, "Ptr", cl, "Ptr", 0, "Ptr", 0, "Int", 1
-            , "UInt", 0x08000004, "Ptr", 0, "WStr", ClaudeSession.workDir, "Ptr", si, "Ptr", pi)   ; CREATE_NO_WINDOW | CREATE_SUSPENDED
+            , "UInt", 0x08000004, "Ptr", 0, "WStr", (this.HasOwnProp("cwd") && this.cwd != "") ? this.cwd : ClaudeSession.workDir, "Ptr", si, "Ptr", pi)   ; CREATE_NO_WINDOW | CREATE_SUSPENDED
         for h in [inR, outW, hErr]
             if h
                 DllCall("CloseHandle", "Ptr", h)
@@ -138,7 +145,7 @@ class ClaudeSession {
             }
             if !this.Alive() {
                 this._Finish({ ok: false, text: this.acc, sessionId: "", error: FriendlyError(this.errText, this._ExitCode()) })
-            } else if (A_TickCount > this.deadline) {
+            } else if (A_TickCount > this.deadline && !this.waiting) {
                 this.Close()
                 this._Finish({ ok: false, text: this.acc, sessionId: ""
                     , error: "调用超时：超过 " this.timeoutSec " 秒仍未完成，已终止。`n可在 actions.ini 里调大 TimeoutSec。" })
@@ -183,6 +190,13 @@ class ClaudeSession {
                     this.deltaBuf .= dl.Get("text", "")
                 }
             }
+        } else if (t = "control_request") {
+            this._OnControl(d)
+        } else if (t = "assistant" && this.onTool) {
+            msg := d.Get("message", Map())
+            for blk in (msg is Map ? msg.Get("content", []) : [])
+                if (blk is Map && blk.Get("type", "") = "tool_use")
+                    try (fn := this.onTool) && fn(blk.Get("name", ""), blk.Get("input", Map()))
         } else if (t = "result" && this.busy) {
             ok := !d.Get("is_error", false) && d.Get("subtype", "success") = "success"
             txt := d.Get("result", "")
@@ -191,6 +205,44 @@ class ClaudeSession {
             this._Finish({ ok: ok, text: txt, sessionId: d.Get("session_id", "")
                 , error: ok ? "" : FriendlyError(Trim(txt "`n" this.errText, "`r`n "), "") })
         }
+    }
+
+    ; 模型要使用一个没有预先放行的工具：交给界面问用户；没有界面处理就拒绝
+    _OnControl(d) {
+        r := d.Get("request", Map())
+        id := d.Get("request_id", "")
+        if (!(r is Map) || r.Get("subtype", "") != "can_use_tool") {
+            this._Send(Map("type", "control_response", "response", Map("subtype", "error", "request_id", id, "error", "unsupported")))
+            return
+        }
+        input := r.Get("input", Map())
+        if !this.onPermission {
+            this.RespondPermission(id, false, input, "这里没有开放这个工具。")
+            return
+        }
+        this.waiting++
+        req := {id: id, tool: r.Get("tool_name", ""), input: input, description: r.Get("description", "")}
+        try (this.onPermission)(req)
+        catch
+            this.RespondPermission(id, false, input, "无法询问用户。")
+    }
+
+    ; 回应授权请求：allow = true 放行（可改写参数），否则拒绝并给出原因
+    RespondPermission(id, allow, input, message := "") {
+        if (this.waiting > 0)
+            this.waiting--
+        this.deadline := A_TickCount + (this.HasOwnProp("timeoutSec") ? this.timeoutSec : 120) * 1000
+        res := allow ? Map("behavior", "allow", "updatedInput", input) : Map("behavior", "deny", "message", message != "" ? message : "用户拒绝了这次操作。")
+        this._Send(Map("type", "control_response", "response", Map("subtype", "success", "request_id", id, "response", res)))
+    }
+
+    _Send(obj) {
+        line := Json.Stringify(obj) "`n"
+        n := StrPut(line, "UTF-8") - 1
+        buf := Buffer(n + 1)
+        StrPut(line, buf, "UTF-8")
+        if this.hIn
+            DllCall("WriteFile", "Ptr", this.hIn, "Ptr", buf, "UInt", n, "UInt*", &written := 0, "Ptr", 0)
     }
 
     _ExitCode() {

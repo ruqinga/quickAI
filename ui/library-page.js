@@ -1,7 +1,7 @@
 // 工作窗口的“备忘录”页：左边日历和标签筛选，右边记录列表。对应 features/library/Browse.ahk
 (() => {
   if (!window.addPage) return;   // 只在工作窗口里
-  const page = window.addPage('library', '备忘录', () => list());
+  const page = window.addPage('library', '备忘录', () => list(), 'note');
   page.innerHTML = `
     <aside class="lib-side scroll">
       <input type="text" data-q placeholder="搜索备忘录…" aria-label="搜索备忘录" spellcheck="false">

@@ -1,4 +1,6 @@
 wireTopBar();
+const embedded = location.hash === '#embedded';   // 嵌在翻译窗口的“查词”标签里：顶栏由外层提供，搜索框常开
+if (embedded) document.documentElement.classList.add('embedded');
 let generation = 0, controller;
 const shards = new Map(), onlineCache = new Map(), aiCache = new Map();
 let ai = null;   // 正在进行的 AI 解释：{ id, word, text }
@@ -10,7 +12,7 @@ function searchOpen(open) {
 }
 $('searchToggle').addEventListener('click', () => searchOpen($('searchPanel').hidden));
 $('query').addEventListener('keydown', e => {
-  if (e.key === 'Escape') {e.stopPropagation(); searchOpen(false); $('searchToggle').focus();}
+  if (e.key === 'Escape' && !embedded) {e.stopPropagation(); searchOpen(false); $('searchToggle').focus();}
 });
 async function localEntry(word) {
   const letter = word[0];
@@ -133,6 +135,6 @@ async function lookup(raw) {
     if (id === generation && entry) $('status').textContent = '本地词典';
   }
 }
-$('form').addEventListener('submit', e => {e.preventDefault();lookup($('query').value);searchOpen(false);});
-host.on(m => {if (m.type === 'lookup') lookup(m.word); else if (m.type === 'aiDelta' || m.type === 'aiDone') onAi(m);});
+$('form').addEventListener('submit', e => {e.preventDefault();lookup($('query').value);if (!embedded) searchOpen(false);});
+host.on(m => {if (m.type === 'focus') $('query').focus(); else if (m.type === 'lookup') lookup(m.word); else if (m.type === 'aiDelta' || m.type === 'aiDone') onAi(m);});
 host.send('ready');

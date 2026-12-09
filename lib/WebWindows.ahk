@@ -63,6 +63,8 @@ class WebWindow {
     pinned := false     ; 是否置顶（顶栏图钉切换）
 
     ; 预先创建共享的 WebView2 环境（启动时调用一次，之后开窗更快）
+    static silent := EnvGet("QUICKAI_SILENT") != ""   ; 环境变量 QUICKAI_SILENT=1：后台静默（测试）
+
     static Warmup() {
         if !WebWindow.envPromise
             WebWindow.envPromise := WebView2.CreateEnvironmentAsync(0, WebWindow.dataDir)
@@ -92,7 +94,11 @@ class WebWindow {
         g.OnEvent("Close", (*) => this.Close())
         g.Show("Hide w" Round(wDip * this.scale) " h" Round(hDip * this.scale))
         this._Place()
-        g.Show()
+        if WebWindow.silent {   ; 测试用：显示在屏幕外，不抢焦点，不遮挡你的界面
+            g.Show("NA")
+            WinMove(-12000, 100, , , "ahk_id " g.Hwnd)
+        } else
+            g.Show()
         WebWindow.Warmup()
             .then(env => env.CreateCoreWebView2ControllerAsync(g.Hwnd))
             .then(ctrl => this._OnController(ctrl, page))
@@ -404,14 +410,14 @@ class WebChatWindow extends WebAiWindow {
         ; 打开窗口时就取好进程：你打字的这段时间它正好完成启动
         this.sess := app.NewSession(action)
         this.OpenPage(mx, my)
-        this.Post(Map("type", "init", "title", action.title, "provider", this.Current(), "engine", this.EngineName(), "engines", this.EngineChoices(), "busyText", action.busyText
+        this.Post(Map("type", "init", "kind", action.type, "title", action.title, "provider", this.Current(), "engine", this.EngineName(), "engines", this.EngineChoices(), "busyText", action.busyText
             , "context", this.contextPending ? SubStr(Trim(selText, " `t`r`n"), 1, 20000) : ""))
         this.LoadApiModels()
         this.Post(Map("type", "history", "on", History.On() && app.cfg.saveHistory ? 1 : 0))
         ChatPlugins.Init(this)
     }
 
-    HistoryType() => this.HasOwnProp("historyKind") ? this.historyKind : "chat"
+    HistoryType() => this.HasOwnProp("historyKind") ? this.historyKind : this.action.type = "work" ? "work" : "chat"
 
     ; 把选中的文件挂到对话里；auto 非空时读完直接发送（label 是气泡里显示的文字）
     AttachFiles(paths, auto := "", label := "") {
@@ -429,6 +435,10 @@ class WebChatWindow extends WebAiWindow {
     OpenPage(mx, my) => this.CreatePage("chat.html", WebWindow.WIDTH, WebWindow.START_H, mx, my, this.action.title)
 
     OnMessage(m) {
+        if (m["type"] = "permission") {   ; 用户在确认卡上的选择（此时 busy 为真，要先处理）
+            this._OnPermission(m)
+            return
+        }
         if (m["type"] = "expand") {   ; 小窗 → 工作窗口
             if !this.busy {
                 id := this.convId, app := this.app
@@ -493,6 +503,10 @@ class WebChatWindow extends WebAiWindow {
                 this.sess.Close()
             this.sess := this.app.NewSession(this.action, this.sessionId)
         }
+        if (this.action.type = "work" && this.sess.HasOwnProp("onPermission")) {
+            this.sess.onPermission := ObjBindMethod(this, "_AskPermission")
+            this.sess.onTool := ObjBindMethod(this, "_ToolUsed")
+        }
         this.busy := true
         this.asked := msg
         this.sess.Ask(this.memory.Wrap(msg, this.Vision()), this.app.cfg.timeoutSec
@@ -503,6 +517,62 @@ class WebChatWindow extends WebAiWindow {
     CanSwitch() => !this.busy
 
     OnSwitched() => this.Fresh()
+
+    ; ---- Work with AI：工具授权 ----
+    ; 读类工具已预先放行；其余每类工具问一次，可选“本次对话内同类不再询问”
+    _AskPermission(req) {
+        if !this.HasOwnProp("allowed")
+            this.allowed := Map()
+        if this.allowed.Has(req.tool) {
+            this.sess.RespondPermission(req.id, true, req.input)
+            return
+        }
+        this.perms := this.HasOwnProp("perms") ? this.perms : Map()
+        this.perms[req.id] := req
+        this.Post(Map("type", "perm", "id", req.id, "tool", req.tool, "text", WebChatWindow.DescribeTool(req)))
+    }
+
+    static DescribeTool(req) {
+        i := req.input
+        v := k => (i is Map && i.Has(k)) ? String(i[k]) : ""
+        switch req.tool, "Off" {
+            case "Write": return "写入文件：" v("file_path")
+            case "Edit", "MultiEdit": return "修改文件：" v("file_path")
+            case "PowerShell", "Bash": return "执行命令：" SubStr(v("command"), 1, 600)
+            case "WebFetch": return "访问网址：" v("url")
+            case "WebSearch": return "联网搜索：" v("query")
+            case "Read": return "读取文件：" v("file_path")
+        }
+        return req.tool (req.description != "" ? "：" req.description : "")
+    }
+
+    _OnPermission(m) {
+        id := m.Get("id", "")
+        if (!this.HasOwnProp("perms") || !this.perms.Has(id))
+            return
+        req := this.perms[id]
+        this.perms.Delete(id)
+        d := m.Get("decision", "deny")
+        if (d = "always") {
+            if !this.HasOwnProp("allowed")
+                this.allowed := Map()
+            this.allowed[req.tool] := true
+        }
+        if (this.sess && this.sess.HasOwnProp("onPermission"))
+            this.sess.RespondPermission(id, d != "deny", req.input)
+    }
+
+    _ToolUsed(name, input) {
+        if !this.gui
+            return
+        i := input, v := k => (i is Map && i.Has(k)) ? String(i[k]) : ""
+        text := name = "Read" ? "读取 " v("file_path")
+            : name = "Glob" || name = "Grep" ? "搜索 " (v("pattern") != "" ? v("pattern") : v("path"))
+            : name = "Write" || name = "Edit" ? "修改 " v("file_path")
+            : name = "PowerShell" || name = "Bash" ? "执行命令"
+            : "使用 " name
+        this.Post(Map("type", "tool", "text", text))
+    }
 
     SetShot(shot) {
         if !this.gui
@@ -564,8 +634,30 @@ class WebChatWindow extends WebAiWindow {
 ; 像聊天窗口一样可以连续发送句子；选中的原文作为第一条，默认折叠；可框选截图翻译。
 ; 整个窗口共用一个常驻 claude 进程；连续发送时按顺序排队，一条译完再译下一条
 class WebTranslateWindow extends WebAiWindow {
+    static current := ""        ; 最近打开的窗口：再选单词时复用它；窗口置顶（📌）时，在别处选中的文字也交给它
+    static selectionKeys := ["~LButton Up", "~+Left Up", "~+Right Up", "~+Up Up", "~+Down Up"]
+    static lastSel := ""
+
+    ; 选中的是单词或 3 个词以内的短语 = 查词；其余（句子、段落）= 翻译
+    static IsLookup(text) {
+        t := Trim(text, " `t`r`n" Chr(34) "“”.,;:!?()")
+        return StrLen(t) <= 40 && RegExMatch(t, "i)^[a-z]+(?:['’-][a-z]+)*(?: [a-z]+(?:['’-][a-z]+)*){0,2}$")
+    }
+
+    ; 打开窗口；已经开着且这次是查词，就直接在原窗口里查
+    static Open(app, action, text, mx, my) {
+        w := WebTranslateWindow.current
+        if (w && w.gui && WebTranslateWindow.IsLookup(text)) {
+            WinActivate("ahk_id " w.gui.Hwnd)
+            w.Lookup(text)
+            return w
+        }
+        return WebTranslateWindow(app, action, text, mx, my)
+    }
+
     __New(app, action, selText, mx, my) {
         app := app.Snapshot()
+        this.aiSess := ""
         this.app := app, this.action := action
         this.sessionId := ""
         this.busy := false
@@ -575,12 +667,20 @@ class WebTranslateWindow extends WebAiWindow {
         this.sess := app.NewSession(action)
         super.__New("translate.html", WebWindow.WIDTH, WebWindow.START_H, mx, my, action.title)
         sel := Trim(selText, " `t`r`n")
+        word := WebTranslateWindow.IsLookup(sel)
         this.Post(Map("type", "init", "title", action.title, "provider", this.Current(), "engine", this.EngineName(), "engines", this.EngineChoices(), "busyText", action.busyText
-            , "context", SubStr(sel, 1, 20000)))
+            , "context", word ? "" : SubStr(sel, 1, 20000)))
         this.LoadApiModels()
-        if (sel != "")
+        WebTranslateWindow.current := this
+        WebTranslateWindow.lastSel := sel
+        for key in WebTranslateWindow.selectionKeys
+            Hotkey(key, WebTranslateWindow.OnSelection, "On")
+        if word
+            this.Lookup(sel)
+        else if (sel != "")
             this._Enqueue(this._TextContent(sel), sel)
     }
+
 
     HistoryType() => "translate"
 
@@ -616,7 +716,120 @@ class WebTranslateWindow extends WebAiWindow {
                 this.SwitchEngine(m.Get("id", ""))
             case "regenerate":
                 this.Regenerate()
+            case "ai":
+                this._AiStart(m)
+            case "aiCancel":
+                this._AiStop()
         }
+    }
+
+    ; ---- 查词 ----
+    Lookup(text) {
+        word := RegExReplace(Trim(text, " `t`r`n" Chr(34) "“”.,;:!?()[]{}"), "\s+", " ")
+        ; 单词，或 2~6 个词的短语（本地词典查不到时交给 AI 解释）
+        if (StrLen(word) > 60 || !RegExMatch(word, "i)^[a-z]+(?:['’-][a-z]+)*(?: [a-z]+(?:['’-][a-z]+)*){0,5}$"))
+            return
+        this.Post(Map("type", "lookup", "word", word))
+    }
+
+    ; ---- 置顶后持续取词：在别的软件里选中文字，单词就查词、句子就翻译 ----
+    static OnSelection(*) {
+        w := WebTranslateWindow.current
+        if (w && w.gui && w.pinned)
+            w.SelectionChanged()
+    }
+
+    static IsTerminal(hwnd) {
+        window := "ahk_id " hwnd
+        try {
+            if RegExMatch(WinGetClass(window), "i)^(ConsoleWindowClass|CASCADIA_HOSTING_WINDOW_CLASS|VirtualConsoleClass)$")
+                return true
+            return RegExMatch(WinGetProcessName(window), "i)^(WindowsTerminal|WindowsTerminalPreview|OpenConsole|conhost|powershell|powershell_ise|pwsh|cmd|mintty|wezterm-gui|alacritty|ConEmu64|ConEmu|Tabby|Hyper)\.exe$")
+        } catch TargetError {
+            return true
+        }
+    }
+
+    SelectionChanged() {
+        if (!this.gui || this.HasOwnProp("capturing") && this.capturing || !App.TriggerAllowed())
+            return
+        target := WinExist("A")
+        if !target || WebWindow.byHwnd.Has(target) || WebTranslateWindow.IsTerminal(target)
+            return
+        if GetKeyState("Ctrl", "P") || GetKeyState("Alt", "P")
+            return
+        this.capturing := true
+        try {
+            Sleep(100)   ; 等点击或 Shift 选择完成后再复制
+            if !this.gui || WinExist("A") != target || GetKeyState("Ctrl", "P") || GetKeyState("Alt", "P")
+                return
+            saved := ClipSave()
+            if !IsObject(saved) || !this.gui || WinExist("A") != target
+                return
+            if !ClipSet("")
+                return
+            try {
+                Send("^c")
+                if ClipWait(0.25) && this.gui && WinExist("A") = target {
+                    text := ""
+                    try text := Trim(A_Clipboard, " `t`r`n")
+                    if (text != "" && StrLen(text) <= 5000 && text != WebTranslateWindow.lastSel)
+                        this.Incoming(text)
+                }
+            } finally {
+                ClipSet(saved)
+            }
+        } catch as e {
+            try %"LogError"%(e, "")   ; 剪贴板等偶发错误：记下来，不弹框、不影响后续
+        } finally {
+            this.capturing := false
+        }
+    }
+
+    ; 在别处选中的文字：单词查词，句子翻译（对话区里照常显示一条）
+    Incoming(text) {
+        WebTranslateWindow.lastSel := text
+        if WebTranslateWindow.IsLookup(text) {
+            this.Lookup(text)
+            return
+        }
+        this.Post(Map("type", "incoming", "text", text))
+        this._Enqueue(this._TextContent(text), text)
+    }
+
+    ; 本地词典没有收录：请当前引擎解释（一次性会话，换词时中止上一个）
+    _AiStart(m) {
+        this._AiStop()
+        word := m.Get("word", ""), id := m.Get("id", 0)
+        kind := m.Get("phrase", 0) ? "短语" : "单词"
+        prompt := "请像英汉词典一样解释英文" kind "「" word "」。用 Markdown，不要开场白，不要客套：`n"
+            . (kind = "单词" ? "- 第一行写音标`n" : "")
+            . "- 按词性列出常用中文释义，每条一行，写成「**词性** 释义」，常用义在前`n"
+            . "- 给 2 个简短的英文例句，各附中文翻译`n"
+            . "- 如果拼写有误或不是常见英文，先指出最可能的正确写法`n"
+            . "全文不超过 150 字。"
+        engine := EngineLabel(this.app.cfg.provider)
+        s := this.app.NewSession({args: ""})
+        this.aiSess := s
+        s.Ask(prompt, this.app.cfg.timeoutSec
+            , d => (this.aiSess == s && this.gui) ? this.Post(Map("type", "aiDelta", "id", id, "text", d)) : 0
+            , r => this._AiDone(s, id, engine, r))
+    }
+
+    _AiDone(s, id, engine, r) {
+        if (this.aiSess != s)
+            return
+        this.aiSess := ""
+        s.Close()
+        if this.gui
+            this.Post(Map("type", "aiDone", "id", id, "ok", r.ok ? 1 : 0, "text", Trim(r.text, " `r`n"), "error", r.error, "engine", engine))
+    }
+
+    _AiStop() {
+        if !this.HasOwnProp("aiSess") || !this.aiSess
+            return
+        s := this.aiSess, this.aiSess := ""
+        s.Close()
     }
 
     CanSwitch() => !this.busy && !this.pending.Length
@@ -711,141 +924,12 @@ class WebTranslateWindow extends WebAiWindow {
         if this.sess
             this.sess.Close()
         this.sess := ""
-    }
-}
-
-
-; Reuse the dictionary window for manual and automatic lookups.
-class WebDictionaryWindow extends WebWindow {
-    static current := ""
-
-    static Open(text, mx, my) {
-        if WebDictionaryWindow.current && WebDictionaryWindow.current.gui {
-            w := WebDictionaryWindow.current
-            WinActivate("ahk_id " w.gui.Hwnd)
-            w.Lookup(text)
-            return
-        }
-        WebDictionaryWindow.current := WebDictionaryWindow(text, mx, my)
-    }
-
-    pinned := true      ; 查词要边读边看，默认置顶
-
-    static selectionKeys := ["~LButton Up", "~+Left Up", "~+Right Up", "~+Up Up", "~+Down Up"]
-
-    __New(text, mx, my) {
-        this.lastWord := "", this.aiSess := ""
-        this.capturing := false
-        super.__New("dictionary.html", 440, 420, mx, my, "quickAI 查词")
-        this.selectionHook := ObjBindMethod(this, "SelectionChanged")
-        for key in WebDictionaryWindow.selectionKeys
-            Hotkey(key, this.selectionHook, "On")
-        this.Lookup(text)
-    }
-
-    Lookup(text) {
-        word := RegExReplace(Trim(text, " `t`r`n" Chr(34) "“”.,;:!?()[]{}"), "\s+", " ")
-        ; 单词，或 2~6 个词的短语（本地词典查不到时交给 AI 解释）
-        if (StrLen(word) > 60 || !RegExMatch(word, "i)^[a-z]+(?:['’-][a-z]+)*(?: [a-z]+(?:['’-][a-z]+)*){0,5}$"))
-            return
-        this.lastWord := StrLower(word)
-        this.Post(Map("type", "lookup", "word", word))
-    }
-
-    static IsTerminal(hwnd) {
-        window := "ahk_id " hwnd
-        try {
-            if RegExMatch(WinGetClass(window), "i)^(ConsoleWindowClass|CASCADIA_HOSTING_WINDOW_CLASS|VirtualConsoleClass)$")
-                return true
-            return RegExMatch(WinGetProcessName(window), "i)^(WindowsTerminal|WindowsTerminalPreview|OpenConsole|conhost|powershell|powershell_ise|pwsh|cmd|mintty|wezterm-gui|alacritty|ConEmu64|ConEmu|Tabby|Hyper)\.exe$")
-        } catch TargetError {
-            return true
-        }
-    }
-
-    SelectionChanged(*) {
-        if !this.gui || this.capturing || !App.TriggerAllowed()
-            return
-        target := WinExist("A")
-        if !target || WebWindow.byHwnd.Has(target) || WebDictionaryWindow.IsTerminal(target)
-            return
-        if GetKeyState("Ctrl", "P") || GetKeyState("Alt", "P")
-            return
-        this.capturing := true
-        try {
-            ; Let the click or Shift selection finish before copying.
-            Sleep(100)
-            if !this.gui || WinExist("A") != target || GetKeyState("Ctrl", "P") || GetKeyState("Alt", "P")
-                return
-            saved := ClipSave()
-            if !IsObject(saved) || !this.gui || WinExist("A") != target
-                return
-            if !ClipSet("")
-                return
-            try {
-                if WinExist("A") != target
-                    return
-                Send("^c")
-                if ClipWait(0.25) && this.gui && WinExist("A") = target {
-                    word := ""
-                    try word := Trim(A_Clipboard, " `t`r`n")
-                    if (word != "" && StrLower(word) != this.lastWord)
-                        this.Lookup(word)
-                }
-            } finally {
-                ClipSet(saved)
-            }
-        } catch as e {
-            try %"LogError"%(e, "")   ; 剪贴板等偶发错误：记下来，不弹框、不影响后续查词
-        } finally {
-            this.capturing := false
-        }
-    }
-
-    ; 本地词典没有收录：请当前引擎解释（一次性会话，换词时中止上一个）
-    OnMessage(m) {
-        switch m["type"] {
-            case "ai":
-                this._AiStop()
-                word := m.Get("word", ""), id := m.Get("id", 0)
-                kind := m.Get("phrase", 0) ? "短语" : "单词"
-                prompt := "请像英汉词典一样解释英文" kind "「" word "」。用 Markdown，不要开场白，不要客套：`n"
-                    . (kind = "单词" ? "- 第一行写音标`n" : "")
-                    . "- 按词性列出常用中文释义，每条一行，写成「**词性** 释义」，常用义在前`n"
-                    . "- 给 2 个简短的英文例句，各附中文翻译`n"
-                    . "- 如果拼写有误或不是常见英文，先指出最可能的正确写法`n"
-                    . "全文不超过 150 字。"
-                engine := EngineLabel(App.cfg.provider)
-                s := App.NewSession({args: ""})
-                this.aiSess := s
-                s.Ask(prompt, App.cfg.timeoutSec
-                    , d => (this.aiSess == s && this.gui) ? this.Post(Map("type", "aiDelta", "id", id, "text", d)) : 0
-                    , r => this._AiDone(s, id, engine, r))
-            case "aiCancel":
-                this._AiStop()
-        }
-    }
-
-    _AiDone(s, id, engine, r) {
-        if (this.aiSess != s)
-            return
-        this.aiSess := ""
-        s.Close()
-        if this.gui
-            this.Post(Map("type", "aiDone", "id", id, "ok", r.ok ? 1 : 0, "text", Trim(r.text, " `r`n"), "error", r.error, "engine", engine))
-    }
-
-    _AiStop() {
-        if !this.HasOwnProp("aiSess") || !this.aiSess
-            return
-        s := this.aiSess, this.aiSess := ""
-        s.Close()
-    }
-
-    OnClose() {
         this._AiStop()
-        for key in WebDictionaryWindow.selectionKeys
-            try Hotkey(key, "Off")
-        WebDictionaryWindow.current := ""
+        if (WebTranslateWindow.current == this) {
+            for key in WebTranslateWindow.selectionKeys
+                try Hotkey(key, "Off")
+            WebTranslateWindow.current := ""
+        }
     }
 }
+

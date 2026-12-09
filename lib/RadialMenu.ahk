@@ -182,6 +182,8 @@ class RadialMenu {
             fam := (Ord(a.icon) >= 0x2E80) ? this.ffText : this.ffSym
             if (a.type = "dictionary")
                 this._DictionaryLogo(lx, ly - 15 * s, 24 * s, icol)
+            else if (a.icon = "chat" || a.icon = "work")
+                this._LineIcon(a.icon, lx, ly - 15 * s, 24 * s, icol)
             else
                 this._Text(a.icon, fam, 21 * s, false, lx - 20 * s, ly - 28 * s, 40 * s, 28 * s, icol)
             if (this.mode = "key")   ; 键盘模式：显示数字键
@@ -223,6 +225,21 @@ class RadialMenu {
         DllCall("gdiplus\GdipCreatePen1", "UInt", argb, "Float", 1.6 * k, "Int", 2, "Ptr*", &pen := 0)
         points := [[-10,-8,0,-6],[0,-6,10,-8],[10,-8,10,8],[10,8,0,10],[0,10,-10,8],[-10,8,-10,-8],[0,-6,0,10],[-7,-2,-3,-1],[3,-1,7,-2],[-7,3,-3,4],[3,4,7,3]]
         for v in points
+            DllCall("gdiplus\GdipDrawLine", "Ptr", this.G, "Ptr", pen, "Float", cx+v[1]*k, "Float", cy+v[2]*k, "Float", cx+v[3]*k, "Float", cy+v[4]*k)
+        DllCall("gdiplus\GdipDeletePen", "Ptr", pen)
+    }
+
+    ; 线条图标：chat = 对话气泡，work = 带提示符的终端窗口（坐标以 24 为边长的方框中心为原点）
+    _LineIcon(kind, cx, cy, size, argb) {
+        k := size / 24
+        DllCall("gdiplus\GdipCreatePen1", "UInt", argb, "Float", 1.6 * k, "Int", 2, "Ptr*", &pen := 0)
+        DllCall("gdiplus\GdipSetPenStartCap", "Ptr", pen, "Int", 2)
+        DllCall("gdiplus\GdipSetPenEndCap", "Ptr", pen, "Int", 2)
+        if (kind = "chat")
+            lines := [[-10,-8,10,-8],[10,-8,10,4],[10,4,0,4],[0,4,-5,9],[-5,9,-5,4],[-5,4,-10,4],[-10,4,-10,-8],[-5,-3,5,-3],[-5,0,2,0]]
+        else
+            lines := [[-10,-7,10,-7],[10,-7,10,8],[10,8,-10,8],[-10,8,-10,-7],[-6,-2,-2,1],[-2,1,-6,4],[1,4,6,4]]
+        for v in lines
             DllCall("gdiplus\GdipDrawLine", "Ptr", this.G, "Ptr", pen, "Float", cx+v[1]*k, "Float", cy+v[2]*k, "Float", cx+v[3]*k, "Float", cy+v[4]*k)
         DllCall("gdiplus\GdipDeletePen", "Ptr", pen)
     }

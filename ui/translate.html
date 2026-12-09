@@ -29,6 +29,8 @@
   .tools button:hover { color: var(--accent); }
   .turn > [hidden] { display: none; }
   .regen-error { margin-top: 8px; }
+  #dict { flex: 1; min-height: 0; width: 100%; border: 0; background: transparent; }
+  #dict[hidden], body.dictionary #log { display: none; }
   .thinking { color: var(--sub); font-size: var(--fs); display: flex; align-items: center; gap: 10px; }
   .notice { color: var(--sub); font-size: var(--fs-xs); text-align: center; margin: 0 0 16px; }
   textarea { width: 100%; border: 0; resize: none; height: 46px; max-height: 160px; background: transparent; color: var(--ink);
@@ -44,10 +46,11 @@
     <span class="label" id="title">翻译</span>
     <span class="brand"><img src="logo.svg" alt="">quickAI</span>
   </div>
+  <iframe id="dict" title="查词" hidden></iframe>
   <div id="drop" hidden>松开鼠标，翻译文件里的文字</div>
   <div id="log" class="scroll selectable"></div>
   <div class="composer">
-    <textarea id="input" placeholder="输入要翻译的句子…" aria-label="要翻译的文字"></textarea>
+    <textarea id="input" placeholder="输入句子翻译，输入单词查词…" aria-label="要翻译的文字"></textarea>
     <div class="composer-bottom">
       <span><span class="key">Enter</span> 翻译 · <span class="key">Shift</span>+<span class="key">Enter</span> 换行</span>
       <span class="spacer"></span>
@@ -59,12 +62,48 @@
 <script src="files.js"></script>
 <script>
   wireTopBar();
+  // 选中或输入单词 = 查词（词典释义占据对话区），句子 = 翻译（对话区）；输入框始终在
+  let tab = 'translate', dictReady = false;
+  const dictQueue = [];
+  const dictFrame = $('dict');
+  const isLookup = t => /^[A-Za-z]+(?:['’-][A-Za-z]+)*(?: [A-Za-z]+(?:['’-][A-Za-z]+)*){0,2}$/.test(t.trim().replace(/[.,;:!?"“”()]+$/, '').replace(/^[("“]+/, '')) && t.length <= 40;
+  function showView(t) {
+    if (tab === t) return;
+    tab = t;
+    if (t === 'dictionary' && !dictFrame.getAttribute('src')) dictFrame.src = 'dictionary.html#embedded';   // 第一次用到才加载
+    document.body.classList.toggle('dictionary', t === 'dictionary');
+    dictFrame.hidden = t !== 'dictionary';
+    if (t === 'dictionary') host.send('size', { h: 520 }); else reportSize();
+  }
+  function lookupWord(word) {
+    showView('dictionary');
+    toDict({ type: 'lookup', word: word.trim().replace(/[.,;:!?"“”()]+$/, '').replace(/^[("“]+/, '') });
+  }
+  window.addEventListener('message', e => {
+    if (e.source !== dictFrame.contentWindow || e.data?.qa !== 1) return;
+    const m = e.data.msg;
+    if (m.type === 'ready') { dictReady = true; for (const q of dictQueue.splice(0)) dictFrame.contentWindow.postMessage({ qa: 2, msg: q }, '*'); }
+    else window.chrome?.webview?.postMessage(m);
+  });
+  const toDict = m => dictReady ? dictFrame.contentWindow.postMessage({ qa: 2, msg: m }, '*') : dictQueue.push(m);
+  host.on(m => {
+    if (m.type === 'aiDelta' || m.type === 'aiDone') toDict(m);
+    else if (m.type === 'lookup') lookupWord(m.word);
+    else if (m.type === 'incoming') {   // 置顶时在别处选中的句子：像自己发送的一样显示，等译文
+      showView('translate'); clearEmpty();
+      const u = add('', 'user'); u.textContent = m.text;
+      if (u.scrollHeight > 90) { u.classList.add('long'); collapsible(u); }
+      newSlot();
+    }
+    else if (m.type === 'delta' || m.type === 'reply' || m.type === 'image') showView('translate');
+  });
   let busyText = '翻译中…';
   const log = $('log'), input = $('input');
   const slots = [];   // 等待译文的条目，按发送顺序排队；宿主也按同样的顺序逐条回复
   const scrollDown = () => log.scrollTop = log.scrollHeight;
 
   function reportSize() {
+    if (tab !== 'translate') return;
     requestAnimationFrame(() => {
       const natural = window.innerHeight - log.clientHeight + log.scrollHeight;
       host.send('size', { h: Math.ceil(natural) });
@@ -161,6 +200,8 @@
   function send() {
     const q = input.value.trim();
     if (!q) return;
+    if (isLookup(q)) { input.value = ''; autoGrow(); lookupWord(q); input.focus(); return; }
+    showView('translate');
     clearEmpty();
     const u = add('', 'user'); u.textContent = q;
     if (u.scrollHeight > 90) { u.classList.add('long'); collapsible(u); }

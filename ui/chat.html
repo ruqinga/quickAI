@@ -22,6 +22,14 @@
   .regen-error { margin-bottom: 22px; }
   .tools button { border: 0; background: none; color: var(--sub); padding: 0; }
   .tools button:hover { color: var(--accent); }
+  .perm { border: 1px solid var(--line); background: var(--soft); border-radius: var(--r); padding: 12px 14px; margin-bottom: 22px; font-size: var(--fs); }
+  .perm b { display: block; margin-bottom: 6px; }
+  .perm .what { font-family: Consolas, 'Cascadia Mono', monospace; font-size: var(--fs-xs); white-space: pre-wrap; word-break: break-all; max-height: 120px; overflow: auto;
+    background: #fff; border-radius: var(--r-sm); padding: 6px 8px; margin-bottom: 10px; }
+  .perm .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .perm .gap { flex: 1; }
+  .perm .done { color: var(--sub); font-size: var(--fs-xs); }
+  .toolline { color: var(--sub); font-size: var(--fs-xs); margin: -14px 0 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .thinking { color: var(--sub); font-size: var(--fs); display: flex; align-items: center; gap: 10px; margin-bottom: 22px; }
   .attachment img, .user img { display:block; max-width:100%; max-height:180px; border-radius: var(--r); margin-bottom:8px; }
   .attachment { margin-bottom:8px; }
@@ -46,13 +54,13 @@
 <body>
   <div class="top">
     <span class="dots"><i title="关闭">×</i><i title="最小化">−</i><i></i></span>
-    <span class="label" id="title">Chat with AI</span>
+    <span class="label"><span id="mode-icon"></span><span id="title">Chat with AI</span></span>
     <button class="top-btn" id="expand" hidden title="在工作窗口里继续（历史记录、资料）">展开</button>
     <span class="brand"><img src="logo.svg" alt="">quickAI</span>
   </div>
   <div class="shell">
   <nav id="ribbon" class="ws">
-    <button class="on" data-nav="chat">对话</button><button id="nav-settings" class="end">设置</button>
+    <button class="on" data-nav="chat" data-ico="chat">对话</button><button data-nav="work" data-ico="work">工作</button><button id="nav-settings" class="end" data-ico="gear">设置</button>
   </nav>
   <aside id="side" class="ws" data-chat>
     <button class="btn" id="new-chat">＋ 新对话</button>
@@ -88,6 +96,11 @@
 <script src="files.js"></script>
 <script>
   wireTopBar();
+  for (const b of document.querySelectorAll('#ribbon [data-ico]')) {
+    const label = b.textContent;
+    b.innerHTML = icon(b.dataset.ico, 20) + '<span></span>';
+    b.lastChild.textContent = label;
+  }
   let attachment = '';
   let busy = false, stop = () => {}, thinkingEl = null, busyText = '思考中…';
   let live = null, liveText = '', renderQueued = false;
@@ -264,12 +277,38 @@
     input.focus();
   }
 
+  // 对话 / 工作两种模式：顶栏图标和标题跟着变
+  function setMode(kind, title) {
+    window.mode = kind === 'work' ? 'work' : 'chat';
+    $('mode-icon').innerHTML = icon(window.mode, 16);
+    if (title) $('title').textContent = title;
+    input.placeholder = window.basePlaceholder = window.mode === 'work' ? '让它做点什么…（读文件、整理、执行命令）' : '问点什么…';
+  }
+  // 模型正在用哪个工具（一行小字，回答出来后撤掉）
+  function toolLine(text) {
+    let t = log.querySelector('.toolline');
+    if (!t) t = add('', 'toolline');
+    t.textContent = '› ' + text;
+    scrollDown();
+  }
+  // 需要确认的操作：一张卡片，一次选择（允许 / 本次对话内同类不再问 / 拒绝）
+  function askPermission(m) {
+    const card = add('<b>需要你的确认</b><div class="what"></div><div class="row"><button class="btn primary" data-d="allow">允许</button>'
+      + '<button class="btn" data-d="always">本次对话内同类不再询问</button><span class="gap"></span><button class="btn" data-d="deny">拒绝</button></div>', 'perm');
+    card.querySelector('.what').textContent = m.text;
+    for (const b of card.querySelectorAll('button')) b.onclick = () => {
+      host.send('permission', { id: m.id, decision: b.dataset.d });
+      card.querySelector('.row').outerHTML = '<div class="done">' + (b.dataset.d === 'deny' ? '已拒绝' : '已允许' + (b.dataset.d === 'always' ? '（本次对话内同类不再询问）' : '')) + '</div>';
+      reportSize();
+    };
+  }
   window.sendExtras = [];   // 扩展脚本给“发送”附带字段
   host.on(m => {
     if (m.type === 'init') {
       window.engineLabel = m.engine || 'Claude';
       document.title = m.title;
       $('title').textContent = m.title || 'Chat with AI';
+      setMode(m.kind, m.title);
       engineMenu(m.engines, m.provider, $('snip'));
       busyText = m.busyText || busyText;
       if (m.context) {
@@ -298,6 +337,7 @@
         });
       }
     } else if (m.type === 'reply') {
+      log.querySelector('.toolline')?.remove();
       stop(); thinkingEl?.remove(); thinkingEl = null;
       setBusy(false);
       const streamed = live; live = null;
@@ -334,6 +374,12 @@
     } else if (m.type === 'files') {
       log.querySelector('.empty')?.remove();
       receiveFiles(m);
+    } else if (m.type === 'tool') {
+      toolLine(m.text);
+    } else if (m.type === 'perm') {
+      askPermission(m);
+    } else if (m.type === 'mode') {
+      setMode(m.kind, m.title);
     } else if (m.type === 'notice') {
       const n = add('', 'error'); n.textContent = m.text;
     } else if (m.type === 'focus') {

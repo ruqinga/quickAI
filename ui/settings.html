@@ -187,8 +187,13 @@
         <button class="btn" id="readme">打开说明</button>
       </div>
       <div class="row">
+        <div class="name">启动时自动检查更新<small>只在发现新版本时提醒，不会自动安装</small></div>
+        <label class="switch"><input type="checkbox" data-f="AutoUpdate"><i></i></label>
+      </div>
+      <div class="row">
         <div class="name">版本 <span id="version"></span><small id="update-text" aria-live="polite">检查 GitHub 上是否有新版本</small></div>
         <button class="btn" id="open-update" hidden>打开下载页</button>
+        <button class="btn" id="apply-update" hidden>下载并更新</button>
         <button class="btn" id="check-update">检查更新</button>
       </div>
     </div>
@@ -571,6 +576,7 @@
     host.send('checkUpdate');
   };
   $('open-update').onclick = () => host.send('openUpdatePage');
+  $('apply-update').onclick = () => { $('apply-update').disabled = true; $('update-text').textContent = '正在下载更新…'; host.send('applyUpdate'); };
   $('save').onclick = save;
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.ctrlKey) save(); });
   document.addEventListener('toggle', reportSize, true);
@@ -609,6 +615,7 @@
       $('check-update').disabled = false;
       $('update-text').textContent = m.text;
       $('open-update').hidden = m.state !== 'newer';
+      $('apply-update').hidden = m.state !== 'newer'; $('apply-update').disabled = false;
       reportSize();
     } else if (m.type === 'detect') {
       S.detect = m.detect; refreshCards(); if (S.sel.kind === 'claude' || S.sel.kind === 'codex') showDetect();

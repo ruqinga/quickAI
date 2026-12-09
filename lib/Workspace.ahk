@@ -29,11 +29,26 @@ class WorkspaceWindow extends WebChatWindow {
 
     ShowPage(page) => this.Post(Map("type", "page", "page", page))
 
-    static ChatAction(app) {
+    static ChatAction(app, kind := "chat") {
         for a in app.cfg.actions
-            if (a.type = "chat")
+            if (a.type = kind)
                 return a
-        return {title: "quickAI", busyText: "思考中…", prompt: "", args: "", type: "chat"}
+        return kind = "work" ? {title: "Work with AI", busyText: "处理中…", prompt: "", args: "", type: "work"}
+            : {title: "quickAI", busyText: "思考中…", prompt: "", args: "", type: "chat"}
+    }
+
+    ; 对话 / 工作模式切换：换动作、换会话，开一个新对话
+    SetMode(kind) {
+        kind := kind = "work" ? "work" : "chat"
+        if (this.busy || this.action.type = kind)
+            return
+        this.action := WorkspaceWindow.ChatAction(this.app, kind)
+        if this.sess
+            this.sess.Close()
+        this.sess := ""
+        this.sessionId := ""
+        this.New()
+        this.Post(Map("type", "mode", "kind", kind, "title", this.action.title))
     }
 
     OpenPage(mx, my) => this.CreatePage("chat.html#workspace", 1100, 720, mx, my, "quickAI 工作窗口")
@@ -60,7 +75,8 @@ class WorkspaceWindow extends WebChatWindow {
     PostList() {
         if !this.gui
             return
-        this.Post(Map("type", "list", "items", History.List(), "trash", History.List(true)
+        kind := this.action.type = "work" ? "work" : "chat"   ; 工作和对话的记录分开
+        this.Post(Map("type", "list", "items", History.List(false, kind), "trash", History.List(true, kind)
             , "categories", Classifier.Categories(), "current", this.convId
             , "enabled", History.On() && this.app.cfg.saveHistory ? 1 : 0))
     }
@@ -89,6 +105,11 @@ class WorkspaceWindow extends WebChatWindow {
         rec := History.Load(id)
         if (this.busy || !rec)
             return
+        kind := rec["type"] = "work" ? "work" : "chat"
+        if (this.action.type != kind) {   ; 记录属于另一种模式：先切过去
+            this.action := WorkspaceWindow.ChatAction(this.app, kind)
+            this.Post(Map("type", "mode", "kind", kind, "title", this.action.title))
+        }
         this._Reset()
         this.convId := id
         for t in rec["turns"]
@@ -110,6 +131,8 @@ class WorkspaceWindow extends WebChatWindow {
                 this.Load(id)
             case "new":
                 this.New()
+            case "mode":
+                this.SetMode(m.Get("kind", "chat"))
             case "list":
                 this.PostList()
             case "trash":

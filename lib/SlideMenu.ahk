@@ -42,8 +42,9 @@ class SlideMenu {
             it.bg := g.AddText("x" bx " y" y " w" bw " h" this.itemH " Hidden +0x4000000 Background" SlideMenu.C_HOT)  ; WS_CLIPSIBLINGS
             rgn := DllCall("CreateRoundRectRgn", "Int", 0, "Int", 0, "Int", bw + 1, "Int", this.itemH + 1, "Int", P(16), "Int", P(16), "Ptr")
             DllCall("SetWindowRgn", "Ptr", it.bg.Hwnd, "Ptr", rgn, "Int", 1)
-            g.SetFont("s" Round(13 * fk) " c" SlideMenu.C_ACCENT, "Segoe UI Symbol")
-            it.icon := g.AddText("x" (bx + P(10)) " y" (y + P(11)) " w" P(28) " h" P(30) " Center +0x200 Background" SlideMenu.C_PANEL, a.icon)
+            glyph := a.icon = "chat" ? Chr(0xE8BD) : a.icon = "work" ? Chr(0xE756) : a.icon
+            g.SetFont("s" Round(13 * fk) " c" SlideMenu.C_ACCENT, glyph != a.icon ? "Segoe MDL2 Assets" : "Segoe UI Symbol")
+            it.icon := g.AddText("x" (bx + P(10)) " y" (y + P(11)) " w" P(28) " h" P(30) " Center +0x200 Background" SlideMenu.C_PANEL, glyph)
             g.SetFont("s" Round(10 * fk) " c" SlideMenu.C_INK, "Microsoft YaHei UI")
             hasDesc := a.desc != ""
             it.name := g.AddText("x" (bx + P(46)) " y" (y + (hasDesc ? P(7) : P(15))) " w" (bw - P(56)) " h" P(22) " +0x4000 Background" SlideMenu.C_PANEL, a.name)

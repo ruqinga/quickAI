@@ -37,24 +37,33 @@
     if (!pages.has(id)) id = 'chat';
     for (const [key, p] of pages) if (p.element) p.element.hidden = key !== id;
     for (const e of document.querySelectorAll('[data-chat]')) e.hidden = id !== 'chat';
-    for (const b of document.querySelectorAll('#ribbon [data-nav]')) b.classList.toggle('on', b.dataset.nav === id);
+    const nav = id === 'chat' ? (window.mode || 'chat') : id;
+    for (const b of document.querySelectorAll('#ribbon [data-nav]')) b.classList.toggle('on', b.dataset.nav === nav);
     $('menu')?.remove();
     pages.get(id).onShow?.();
   }
   window.showPage = showPage;
-  window.addPage = (id, label, onShow) => {
+  window.addPage = (id, label, onShow, ico) => {
     const section = el('section', 'page scroll');
     section.dataset.page = id;
     section.hidden = true;
     document.querySelector('.shell').append(section);
-    const b = el('button', '', label);
+    const b = el('button');
+    b.innerHTML = icon(ico || 'note', 20) + '<span></span>';
+    b.lastChild.textContent = label;
     b.dataset.nav = id;
     b.onclick = () => showPage(id);
     $('nav-settings').before(b);
     pages.set(id, { element: section, onShow });
     return section;
   };
-  document.querySelector('[data-nav=chat]').onclick = () => showPage('chat');
+  // 对话 / 工作共用对话页：点另一个模式就让宿主换成新对话
+  for (const kind of ['chat', 'work']) {
+    document.querySelector(`[data-nav=${kind}]`).onclick = () => {
+      if ((window.mode || 'chat') !== kind && !busy) host.send('mode', { kind });
+      showPage('chat');
+    };
+  }
   // 拖文件进来是要聊它：回到对话页
   document.addEventListener('dragenter', e => { if (e.dataTransfer?.types.includes('Files')) showPage('chat'); });
 
@@ -153,6 +162,7 @@
 
   host.on(m => {
     if (m.type === 'page') showPage(m.page);
+    else if (m.type === 'mode') showPage('chat');
     else if (m.type === 'load') showPage('chat');
     else if (m.type === 'list') {
       ({ items, trash, categories, current } = m);

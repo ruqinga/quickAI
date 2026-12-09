@@ -66,6 +66,8 @@ class AppConfig {
         this.claudeModels := get("ClaudeModels", "sonnet,opus,haiku")   ; 窗口里 Claude 可选的模型
         this.menuStyle := StrLower(get("MenuStyle", "wheel"))
         this.warm := Integer(get("Warm", 1))
+        this.workDir := get("WorkDir", "")                  ; Work with AI 的工作文件夹（空 = 文档文件夹）
+        this.autoUpdate := Integer(get("AutoUpdate", 1))   ; 启动时后台检查新版本
         this.warmRecycleMin := Integer(get("WarmRecycleMin", 30))
         this.keyHotkey := g.Has("KeyHotkey") ? g["KeyHotkey"] : "^!q"   ; 留空 = 不启用
         this.excludeExe := []
@@ -146,7 +148,7 @@ class AppConfig {
         a.command := sg("Command", "")
         a.accepts := sg("Accepts", "")        ; text,file,folder；空 = 按类型决定
         a.extensions := sg("Extensions", "")  ; 限定扩展名，如 pdf,docx
-        a.icon := sg("Icon", a.type = "chat" ? "◌" : "✦")
+        a.icon := sg("Icon", a.type = "chat" ? "chat" : a.type = "work" ? "work" : "✦")   ; chat / work / translate 是内置矢量图标，其它写一个字符
         a.desc := sg("Desc", "")
         a.sourceLabel := sg("SourceLabel", "原文")
         a.resultLabel := sg("ResultLabel", "结果")
