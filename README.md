@@ -398,3 +398,7 @@ Chat with AI 的标题会显示当前引擎。点“✂ 截图”或按 Ctrl+Shi
 - `lib/` 里的代码不引用 `features/`
 - 较早的功能（翻译、词典、缩写、文件）还在 `lib/` 里，改到时再拆出来
 
+
+## 许可
+
+MIT，见 [LICENSE](LICENSE)。内置词库的许可见 `ui/dictionary-data/LICENSE.txt`。
