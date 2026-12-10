@@ -121,6 +121,8 @@ class WebWindow {
         s.IsZoomControlEnabled := false
         s.AreBrowserAcceleratorKeysEnabled := false
         wv.SetVirtualHostNameToFolderMapping("quickai.ui", WebWindow.uiDir, 1)
+        DictData.EnsureDir()
+        wv.SetVirtualHostNameToFolderMapping("quickai.dict", DictData.Dir(), 1)
         this.msgToken := wv.add_WebMessageReceived((sender, args) => this._OnArgs(args))
         wv.Navigate("https://quickai.ui/" page)
         ctrl.Fill()
@@ -365,6 +367,13 @@ class WebResultWindow extends WebAiWindow {
             this.shown := this.text, this.shownContext := ""
             this.regenerating := this.convId != ""   ; 同一窗口里的重新生成只保留最新结果
             this.SaveTurn(this.text, Trim(r.text, "`r`n"))
+            this.answered := true
+        } else if !this.answered {   ; 超时或出错也记下来；已有成功结果时不覆盖它
+            this.shown := this.text, this.shownContext := ""
+            this.regenerating := this.convId != ""
+            fail := this.Failure(r, false)
+            this.SaveTurn(this.text, Trim(r.text, "`r`n"), fail)
+            r.error := fail.text
         }
         this.Post(Map("type", "result", "ok", r.ok ? 1 : 0, "text", Trim(r.text, "`r`n"), "error", r.error
             , "secs", Round((A_TickCount - t0) / 1000, 1)))
@@ -620,7 +629,8 @@ class WebChatWindow extends WebAiWindow {
             this.sess := ""
         }
         this.Record(r)
-        this.Post(Map("type", "reply", "ok", r.ok ? 1 : 0, "text", Trim(r.text, "`r`n"), "error", r.error))
+        this.Post(Map("type", "reply", "ok", r.ok ? 1 : 0, "text", Trim(r.text, "`r`n"), "error", r.error
+            , "resume", r.HasOwnProp("resume") ? r.resume : ""))
     }
 
     OnClose() {
@@ -720,7 +730,17 @@ class WebTranslateWindow extends WebAiWindow {
                 this._AiStart(m)
             case "aiCancel":
                 this._AiStop()
+            case "dictDownload":
+                this.DictDownload()
+            case "dictDecline":
+                DictData.Decline()
         }
+    }
+
+    ; ---- 本地词典：第一次查词时询问下载 ----
+    DictDownload() {
+        this.Post(Map("type", "dict", "state", "downloading"))
+        DictData.Download((ok, text) => this.gui ? this.Post(Map("type", "dict", "state", ok ? "ready" : "error", "text", text)) : 0)
     }
 
     ; ---- 查词 ----
@@ -730,6 +750,8 @@ class WebTranslateWindow extends WebAiWindow {
         if (StrLen(word) > 60 || !RegExMatch(word, "i)^[a-z]+(?:['’-][a-z]+)*(?: [a-z]+(?:['’-][a-z]+)*){0,5}$"))
             return
         this.Post(Map("type", "lookup", "word", word))
+        if (!DictData.Installed() && !DictData.busy && !DictData.Declined())
+            this.Post(Map("type", "dict", "state", "ask", "size", DictData.sizeText))
     }
 
     ; ---- 置顶后持续取词：在别的软件里选中文字，单词就查词、句子就翻译 ----
@@ -915,7 +937,8 @@ class WebTranslateWindow extends WebAiWindow {
                 this.primed := false   ; 第一条就失败了：下一条重新带上规则
         }
         this.Record(r)
-        this.Post(Map("type", "reply", "ok", r.ok ? 1 : 0, "text", Trim(r.text, "`r`n"), "error", r.error))
+        this.Post(Map("type", "reply", "ok", r.ok ? 1 : 0, "text", Trim(r.text, "`r`n"), "error", r.error
+            , "resume", r.HasOwnProp("resume") ? r.resume : ""))
         this._Next()
     }
 

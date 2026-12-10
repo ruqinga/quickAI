@@ -17,9 +17,10 @@ $('query').addEventListener('keydown', e => {
 async function localEntry(word) {
   const letter = word[0];
   if (!shards.has(letter)) {
-    const pending = fetch('dictionary-data/' + letter + '.json').then(r => {
-      if (!r.ok) throw new Error('词库文件读取失败'); return r.json();
-    }).catch(error => {shards.delete(letter); throw error;});
+    const pending = fetch('https://quickai.dict/' + letter + '.json').then(r => {
+      if (!r.ok) return {};   // 词典还没有安装：当作没收录，交给 AI 解释
+      return r.json();
+    }).catch(() => ({})).then(data => {if (!Object.keys(data).length) shards.delete(letter); return data;});
     shards.set(letter, pending);
   }
   const data = await shards.get(letter);

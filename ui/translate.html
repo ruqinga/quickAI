@@ -31,6 +31,13 @@
   .regen-error { margin-top: 8px; }
   #dict { flex: 1; min-height: 0; width: 100%; border: 0; background: transparent; }
   #dict[hidden], body.dictionary #log { display: none; }
+  #dictbar { display: flex; align-items: center; gap: 10px; margin: 8px 16px 0; padding: 10px 14px; border-radius: var(--r-md, 12px);
+    background: #f2f4f9; border: 1px solid var(--line, #e4e7ee); font-size: var(--fs-sm, 13px); color: var(--ink); }
+  #dictbar[hidden] { display: none; }
+  #dictbar .msg { flex: 1; }
+  #dictbar button { border: 1px solid var(--line, #dfe3ec); background: #fff; color: var(--ink); border-radius: 8px; padding: 5px 12px; }
+  #dictbar button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #dictbar button:disabled { opacity: .55; }
   .thinking { color: var(--sub); font-size: var(--fs); display: flex; align-items: center; gap: 10px; }
   .notice { color: var(--sub); font-size: var(--fs-xs); text-align: center; margin: 0 0 16px; }
   textarea { width: 100%; border: 0; resize: none; height: 46px; max-height: 160px; background: transparent; color: var(--ink);
@@ -45,6 +52,11 @@
     <span class="dots"><i title="关闭">×</i><i title="最小化">−</i><i></i></span>
     <span class="label" id="title">翻译</span>
     <span class="brand"><img src="logo.svg" alt="">quickAI</span>
+  </div>
+  <div id="dictbar" hidden>
+    <span class="msg" id="dictmsg" aria-live="polite"></span>
+    <button class="primary" id="dictgo">下载</button>
+    <button id="dictno">暂不</button>
   </div>
   <iframe id="dict" title="查词" hidden></iframe>
   <div id="drop" hidden>松开鼠标，翻译文件里的文字</div>
@@ -76,6 +88,7 @@
     if (t === 'dictionary') host.send('size', { h: 520 }); else reportSize();
   }
   function lookupWord(word) {
+    lastWord = word;
     showView('dictionary');
     toDict({ type: 'lookup', word: word.trim().replace(/[.,;:!?"“”()]+$/, '').replace(/^[("“]+/, '') });
   }
@@ -85,10 +98,23 @@
     if (m.type === 'ready') { dictReady = true; for (const q of dictQueue.splice(0)) dictFrame.contentWindow.postMessage({ qa: 2, msg: q }, '*'); }
     else window.chrome?.webview?.postMessage(m);
   });
+  // 本地词典：第一次查词时询问下载（页面只负责显示，下载由宿主完成）
+  let lastWord = '';
+  function dictBar(m) {
+    const bar = $('dictbar'), msg = $('dictmsg'), go = $('dictgo'), no = $('dictno');
+    bar.hidden = false; go.hidden = no.hidden = false; go.disabled = false;
+    if (m.state === 'ask') { msg.textContent = '下载本地词典（' + m.size + '）？查词更快，下载后可离线使用；也可以先用 AI 解释。'; go.textContent = '下载'; }
+    else if (m.state === 'downloading') { msg.textContent = '正在下载本地词典…'; go.disabled = true; no.hidden = true; }
+    else if (m.state === 'error') { msg.textContent = '下载失败：' + (m.text || '请检查网络') + '。可以在设置里重试。'; go.textContent = '重试'; no.textContent = '关闭'; }
+    else { msg.textContent = '本地词典已安装'; go.hidden = no.hidden = true; setTimeout(() => { bar.hidden = true; }, 2500); if (lastWord) lookupWord(lastWord); }
+  }
+  $('dictgo').onclick = () => { host.send('dictDownload'); };
+  $('dictno').onclick = () => { $('dictbar').hidden = true; host.send('dictDecline'); };
   const toDict = m => dictReady ? dictFrame.contentWindow.postMessage({ qa: 2, msg: m }, '*') : dictQueue.push(m);
   host.on(m => {
     if (m.type === 'aiDelta' || m.type === 'aiDone') toDict(m);
     else if (m.type === 'lookup') lookupWord(m.word);
+    else if (m.type === 'dict') dictBar(m);
     else if (m.type === 'incoming') {   // 置顶时在别处选中的句子：像自己发送的一样显示，等译文
       showView('translate'); clearEmpty();
       const u = add('', 'user'); u.textContent = m.text;

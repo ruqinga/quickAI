@@ -85,7 +85,7 @@ class WorkspaceWindow extends WebChatWindow {
     _Reset() {
         this.memory := ChatMemory()
         this.convId := "", this.selText := "", this.contextPending := false, this.pendingShot := ""
-        this.answered := false, this.dropped := "", this.regenerating := false
+        this.answered := false, this.dropped := "", this.regenerating := false, this.failedLast := false
         this.shown := "", this.shownContext := ""
         if this.HasOwnProp("asked")
             this.DeleteProp("asked")
@@ -113,13 +113,21 @@ class WorkspaceWindow extends WebChatWindow {
         this._Reset()
         this.convId := id
         for t in rec["turns"]
-            this.memory.turns.Push({ask: t["sent"], reply: t["reply"]})
+            this.memory.turns.Push({ask: t["sent"], reply: t.Has("error") ? ChatMemory.Unfinished(t["reply"]) : t["reply"]})
+        resume := ""
         if rec["turns"].Length {
             last := rec["turns"][-1]
             this.asked := last["sent"], this.shown := last["user"], this.shownContext := last["context"]
-            this.answered := true
+            this.answered := !last.Has("error"), this.failedLast := last.Has("error")
+            if (this.failedLast && last["provider"] = this.app.cfg.provider)
+                resume := last["session"]
         }
         this.Fresh()
+        if (resume != "") {   ; 上次没做完、引擎没换：下一条消息 resume 原会话
+            if this.sess
+                this.sess.Close()
+            this.sess := "", this.sessionId := resume, this.memory.replay := false
+        }
         this.Post(Map("type", "load", "id", id, "title", rec["title"], "turns", rec["turns"]))
         this.PostList()
     }

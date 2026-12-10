@@ -11,11 +11,13 @@ class CodexSession extends ClaudeSession {
                 Map("clientInfo", Map("name", "quickAI", "version", "1.0"))))
     }
 
+    CurrentSession() => this.ready ? this.threadId : ""
+
     ; 回应授权请求：允许 / 拒绝（拒绝后 Codex 会继续这一轮，不会中断）
     RespondPermission(id, allow, input := "", message := "") {
         if (this.waiting > 0)
             this.waiting--
-        this.deadline := A_TickCount + (this.HasOwnProp("timeoutSec") ? this.timeoutSec : 120) * 1000
+        this.deadline := A_TickCount + (this.HasOwnProp("timeoutSec") ? this.timeoutSec : 1200) * 1000
         this._Send(Map("id", id, "result", Map("decision", allow ? "accept" : "decline")))
     }
 

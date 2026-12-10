@@ -109,7 +109,15 @@ class SettingsWindow extends WebWindow {
             case "reload":
                 this.app.LoadConfig(true)
             case "readme":
-                Run('notepad.exe "' A_ScriptDir '\README.md"')
+                Run('notepad.exe "' A_ScriptDir '\docs\详细说明.md"')
+            case "dictState":
+                this._PostDict()
+            case "dictDownload":
+                DictData.Download((ok, text) => this.gui ? this._PostDict(ok ? "" : text) : 0)
+                this._PostDict()
+            case "dictRemove":
+                DictData.Remove()
+                this._PostDict()
             case "checkUpdate":
                 Update.Check(r => this.gui ? this.Post(Map("type", "update", "state", r.state, "text", r.text)) : 0)
             case "openUpdatePage":
@@ -121,6 +129,10 @@ class SettingsWindow extends WebWindow {
             case "pause":
                 this.app.TogglePause()
         }
+    }
+
+    _PostDict(err := "") {
+        this.Post(Map("type", "dict", "state", DictData.State(), "size", DictData.sizeText, "error", err))
     }
 
     _Tested(key, r, t0) {

@@ -12,6 +12,7 @@ CoordMode "Mouse", "Screen"
 #Include ..\lib\WebWindows.ahk
 #Include ..\lib\CodexSession.ahk
 #Include ..\lib\NetClient.ahk
+#Include ..\lib\DictData.ahk
 #Include ..\lib\TurnSession.ahk
 #Include ..\lib\ScreenSnip.ahk
 #Include ..\lib\Workspace.ahk
@@ -29,6 +30,7 @@ SetTimer(() => (W("TIMEOUT"), ExitApp(1)), -150000)
 
 EnablePerMonitorDpi()
 data := EnvGet("LOCALAPPDATA") "\quickAI"
+global DATA_DIR := data
 box := data "\tmp\gallery"
 try DirDelete(box, true)
 DirCreate(box)

@@ -2,7 +2,7 @@
 ;   Store.ahk    文件格式和读写      Search.ahk  本机查找
 ;   Organize.ahk 收进来时的归类合并  Recall.ahk  提问时调取
 ;   Confirm.ahk  要改旧记录时和用户的对话
-;   Browse.ahk   工作窗口里的“备忘录”页
+;   Browse.ahk   工作窗口里的“备忘录”页    Remind.ahk  待办到点提醒
 #Include ..\mosaic\mosaic.ahk
 #Include Store.ahk
 #Include Search.ahk
@@ -11,6 +11,8 @@
 #Include ..\..\lib\Panels.ahk
 #Include Browse.ahk
 #Include Recall.ahk
+#Include Remind.ahk
+#Include Comment.ahk
 
 class LibraryFeature {
     static hotkey := ""
@@ -30,6 +32,7 @@ class LibraryFeature {
         if (LibraryFeature.hotkey != "")
             try Hotkey(LibraryFeature.hotkey, "Off")
         LibraryFeature.hotkey := s.enabled ? s.hotkey : ""
+        LibraryRemind.Start()
         if (LibraryFeature.hotkey != "") {
             try Hotkey(LibraryFeature.hotkey, (*) => LibraryFeature.OnHotkey(app), "On")
             catch as e

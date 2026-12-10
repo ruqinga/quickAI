@@ -11,10 +11,15 @@ class Keeper {
     static notify := ""        ; 测试时替换；默认在鼠标旁提示
     static hide := (*) => ToolTip()   ; 同一个定时器：后一条提示不会被前一条的定时提前收掉
 
-    static Say(text, ms := 3500) {
+    ; note 给了就在提示上带“点这里加备注”（Comment.ahk）；测试替换了 notify 时只传文字
+    static Say(text, ms := 3500, note := "") {
         if Keeper.notify {
             fn := Keeper.notify
             fn(text)
+            return
+        }
+        if (note != "") {
+            CommentToast.Show(text, note.path)
             return
         }
         ToolTip(text)
@@ -106,11 +111,11 @@ class Keeper {
         }
         if (info.action = "duplicate" && target) {
             Library.AddSource(Library.Load(target.path), record)
-            Keeper.Say("✓ 记过了，添到「" target.title "」")
+            Keeper.Say("✓ 记过了，添到「" target.title "」", 3500, target)
             return
         }
         fresh := {title: info.title != "" ? info.title : SubStr(original, 1, 20), summary: info.summary != "" ? info.summary : original
-            , tags: info.tags, keywords: info.keywords, related: links}
+            , tags: info.tags, keywords: info.keywords, related: links, due: info.due}
         if (info.action = "update" && target) {
             fresh.question := info.question
             Keeper.pending := ConfirmWindow(Keeper.app, target, fresh, record)
@@ -121,7 +126,7 @@ class Keeper {
         tags := ""
         for t in note.tags
             tags .= " #" t
-        Keeper.Say("✓ 已添加「" note.title "」" (tags = "" ? "" : "`n" LTrim(tags)))
+        Keeper.Say("✓ 已添加「" note.title "」" (tags = "" ? "" : "`n" LTrim(tags)), 3500, note)
     }
 
     ; 用户在确认对话里的决定
@@ -141,6 +146,8 @@ class Keeper {
         if (how = "replace" && FileExist(target.path)) {
             note := Library.Load(target.path)
             Library.Replace(note, summary)
+            if (fresh.due != "")
+                Library.SetDue(note, fresh.due)
             for key in ["tags", "keywords", "related"] {
                 have := Map()
                 for item in note.%key%
@@ -169,7 +176,7 @@ class Keeper {
             p .= "- id=" n.id " ｜ " n.title " ｜ 更新于 " n.updated " ｜ " SubStr(StrReplace(n.summary, "`n", " "), 1, 800) "`n"
         p .= "`n只输出一个 JSON 对象，不要其它文字：`n"
             . '{"action":"new|duplicate|update","target":"已有记录的id","title":"12字以内的标题","summary":"结论",'
-            . '"tags":["标签"],"keywords":["检索词"],"related":["相关记录的id"],"question":"update 时问我的话"' (hasImage ? ',"original":"截图里的文字"' : "") '}`n'
+            . '"tags":["标签"],"keywords":["检索词"],"related":["相关记录的id"],"question":"update 时问我的话","due":"到期时间"' (hasImage ? ',"original":"截图里的文字"' : "") '}`n'
             . "- duplicate：和某条已有记录说的是同一件事，没有新信息。target 填它的 id。`n"
             . "- update：给某条已有记录的同一件事做了改动或补充（时间改了、多了要带的东西等）。字面上没有相同的词也算，只要看得出说的是同一件事；"
             . "拿不准是不是同一件事就选 new。target 填它的 id。summary 写整合后的完整结论：原结论里仍然有效的内容一条都不能丢；涉及多个方面时每行一条，以“- ”开头。`n"
@@ -178,6 +185,8 @@ class Keeper {
             . "例如：你上次（周一）记的是周六同事聚餐，这次说改到周日，要改成周日吗？`n"
             . "- summary 只写内容里有的事实；“明天”“周六”换算成具体日期。`n"
             . "- tags 2 到 5 个（主题、人名）。keywords 5 到 12 个，要包含以后提问时可能换用的说法（如聚餐：吃饭、饭局、晚饭）。`n"
+        p .= "- due：只有这条是我自己要去做、要到场或要交的事，并且说得出时间时才写，格式 yyyy-MM-dd HH:mm（没说几点就写 yyyy-MM-dd）；"
+            . "别人的事、只是知识或没有时间的一律留空。`n"
         if hasImage
             p .= "- original：逐行写出截图里的文字，能分清时标明谁说的（聊天截图靠右的是我）。打了马赛克的地方不要猜。`n"
         if (text != "")
@@ -197,12 +206,14 @@ class Keeper {
             return ""
         list := key => (m.Has(key) && m[key] is Array) ? m[key] : []
         str := key => (m.Has(key) && !IsObject(m[key])) ? Trim(String(m[key]), " `t`r`n") : ""
-        info := {action: str("action"), target: str("target"), title: str("title"), summary: str("summary"), original: str("original"), question: str("question")
+        info := {action: str("action"), target: str("target"), title: str("title"), summary: str("summary"), original: str("original"), question: str("question"), due: str("due")
             , tags: [], keywords: [], related: list("related")}
         for key in ["tags", "keywords"]
             for item in list(key)
                 if (!IsObject(item) && Trim(item) != "")
                     info.%key%.Push(RegExReplace(Trim(item), "[,，\[\]`r`n]+", " "))
+        if !Library.ValidDue(info.due)
+            info.due := ""
         return info.summary = "" && info.action != "duplicate" ? "" : info
     }
 }

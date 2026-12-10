@@ -40,8 +40,24 @@ class LibraryPage {
             }
         out := []
         for n in notes
-            out.Push(Map("id", n.id, "title", n.title, "updated", n.updated, "tags", n.tags
-                , "summary", SubStr(n.summary, 1, 120), "days", LibraryPage.Days(n)))
+            out.Push(Map("id", n.id, "title", n.title, "updated", n.updated, "tags", n.tags, "due", n.due, "done", n.done
+                , "left", Library.DaysLeft(n), "summary", SubStr(n.summary, 1, 120), "days", LibraryPage.Days(n)))
+        return out
+    }
+
+    static PostNote(win, n) {
+        win.Post(Map("type", "libNote", "id", n.id, "title", n.title, "summary", n.summary, "tags", n.tags
+            , "updated", n.updated, "due", n.due, "done", n.done, "left", Library.DaysLeft(n), "sources", ConfirmWindow.Sources(n.sources), "history", n.history, "comments", n.comments, "related", n.related))
+    }
+
+    ; “工作, #出差，会议” → ["工作", "出差", "会议"]（去掉 #，去重）
+    static ParseTags(text) {
+        out := [], seen := Map()
+        for part in StrSplit(text, [",", "，", "、", " ", "`t", "`n"]) {
+            part := Trim(part, " #`t`r`n")
+            if (part != "" && !seen.Has(part))
+                seen[part] := true, out.Push(part)
+        }
         return out
     }
 
@@ -61,12 +77,34 @@ class LibraryPage {
             case "libList":
             case "libGet":
                 if (n := LibraryPage.Find(m.Get("id", "")))
-                    win.Post(Map("type", "libNote", "id", n.id, "title", n.title, "summary", n.summary, "tags", n.tags
-                        , "updated", n.updated, "sources", ConfirmWindow.Sources(n.sources), "history", n.history, "related", n.related))
+                    LibraryPage.PostNote(win, n)
                 return true
-            case "libFile":
-                if (n := LibraryPage.Find(m.Get("id", "")))
-                    Run('notepad.exe "' n.path '"')
+            case "libSave":   ; 页面内编辑：标题、结论、标签
+                if (n := LibraryPage.Find(m.Get("id", ""))) {
+                    title := Trim(m.Get("title", ""), " `t`r`n")
+                    summary := Trim(m.Get("summary", ""), " `t`r`n")
+                    if (title = "" || summary = "") {
+                        win.Post(Map("type", "toast", "text", "标题和内容不能为空，没有保存"))
+                        return true
+                    }
+                    due := Trim(m.Get("due", ""))
+                    if !Library.ValidDue(due) {
+                        win.Post(Map("type", "toast", "text", "到期时间写成 2026-12-20 或 2026-12-20 15:00，没有保存"))
+                        return true
+                    }
+                    try {
+                        LibraryPage.PostNote(win, Library.Edit(n, title, summary, LibraryPage.ParseTags(m.Get("tags", "")), due))
+                        win.Post(Map("type", "toast", "text", "已保存"))
+                    } catch as e
+                        win.Post(Map("type", "toast", "text", "没能保存：" e.Message))
+                }
+                return true
+            case "libDone":   ; 待办：标记完成 / 恢复
+                if (n := LibraryPage.Find(m.Get("id", ""))) {
+                    n.done := m.Get("done", 1) ? FormatTime(, "yyyy-MM-dd") : ""
+                    Library.Write(n)
+                    LibraryPage.PostNote(win, n)
+                }
                 return true
             case "libFolder":
                 LibraryFeature.OpenFolder()

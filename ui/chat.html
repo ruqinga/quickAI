@@ -264,9 +264,15 @@
       add('', 'user').textContent = t.user;
       const box = add('', 'answer');
       add('✳ ' + t.engine, 'who', box);
-      add(md(t.reply), 'reply md', box);
-      box.dataset.ok = '1';
-      const tools = copyButton(box, t.reply);
+      if (t.reply) add(md(t.reply), 'reply md', box);
+      let tools;
+      if (t.error) {   // 超时或出错的一轮：原因和续接办法
+        add('', 'error', box).textContent = t.error;
+        tools = t.resume ? copyButton(box, t.resume) : add('', 'tools', box);
+      } else {
+        box.dataset.ok = '1';
+        tools = copyButton(box, t.reply);
+      }
       last = box;
       if (t === m.turns[m.turns.length - 1]) regenButton(tools);
     }
@@ -355,7 +361,7 @@
       } else {
         box = box || add('', 'answer');
         add('', 'error', box).textContent = m.error;
-        prev?.remove(); last = box; regenButton(add('', 'tools', box));
+        prev?.remove(); last = box; regenButton(m.resume ? copyButton(box, m.resume) : add('', 'tools', box));
       }
       prev = null;
       reportSize();

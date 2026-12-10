@@ -55,7 +55,7 @@ class AppConfig {
         this.longPressMs := Integer(get("LongPressMs", 300))
         this.enableLongPress := Integer(get("EnableLongPress", 1))
         this.enableCtrlRButton := Integer(get("EnableCtrlRButton", 1))
-        this.timeoutSec := Integer(get("TimeoutSec", 120))
+        this.timeoutSec := Integer(get("TimeoutSec", 1200))
         this.clipWaitSec := get("ClipWaitSec", 1) + 0
         this.extraArgs := get("ExtraArgs", '--tools "" --safe-mode --model sonnet')
         this.fontSize := Integer(get("FontSize", 10))

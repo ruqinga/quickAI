@@ -22,3 +22,5 @@ tests/*-result.txt
 tests/quickAI_*.txt
 __pycache__/
 tests/samples/files/
+
+ui/dictionary-data/*.json

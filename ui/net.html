@@ -11,7 +11,7 @@ window.chrome.webview.addEventListener('message', async e => {
   if (m.type !== 'fetch') return;
   const ac = new AbortController();
   ctrls[m.id] = ac;
-  const timer = setTimeout(() => ac.abort('timeout'), (m.timeoutSec || 120) * 1000);
+  const timer = setTimeout(() => ac.abort('timeout'), (m.timeoutSec || 1200) * 1000);
   let status = 0;
   try {
     const method = m.method || 'POST';

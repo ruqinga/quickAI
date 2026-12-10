@@ -50,6 +50,8 @@ class ChatMemory {
         }
     }
 
+    static Unfinished(part) => (part != "" ? part "`n" : "") "（这一问没有做完）"
+
     static ImageText(b64) {
         txt := ""
         try txt := Trim(WinOcr.FromBase64(b64), " `t`r`n")
@@ -66,18 +68,49 @@ class WebAiWindow extends WebWindow {
     shown := ""         ; 最近一问在界面上显示的文字（历史记录用它，而不是拼好提示词的内容）
     shownContext := ""
     regenerating := false
+    failedLast := false ; memory 的最后一轮没有做完（超时或出错）
 
     HistoryType() => "chat"
 
-    SaveTurn(sent, reply) {
+    ; fail 非空 = 这一轮超时或出错（见 Failure），reply 是中断前已经生成的部分
+    SaveTurn(sent, reply, fail := "") {
         if (!History.On() || !this.app.cfg.saveHistory)
             return
         turn := Map("user", this.shown, "context", this.shownContext, "sent", ChatPlugins.ForHistory(WebAiWindow.PlainText(sent))
             , "reply", reply, "engine", this.EngineName())
-        fresh := this.convId = ""
+        if fail {
+            turn["error"] := fail.text, turn["resume"] := fail.command
+            turn["session"] := fail.session, turn["provider"] := this.app.cfg.provider
+        }
         this.convId := History.Append(this.convId, this.HistoryType(), turn, this.regenerating)
-        if (fresh && this.HistoryType() != "translate" && this.app.cfg.autoClassify)
+        if (!fail && this.HistoryType() != "translate" && this.app.cfg.autoClassify && this._FirstAnswer())
             Classifier.Run(this.app, this.convId)
+    }
+
+    _FirstAnswer() {
+        rec := History.Load(this.convId), n := 0
+        if !rec
+            return false
+        for t in rec["turns"]
+            n += !t.Has("error")
+        return n = 1
+    }
+
+    ; 超时或出错时给用户的说明和续接办法。chat = 窗口里能继续输入
+    Failure(r, chat := true) {
+        p := this.app.cfg.provider, id := r.sessionId, command := ""
+        if (id != "" && p = "codex")
+            command := "codex resume " id
+        else if (id != "" && p = "claude")
+            command := 'cd "' r.cwd '"; claude --resume ' id
+        if command
+            tip := (chat ? "接着做：直接在这里发“继续”，会接上原来的会话。或者" : "接着做：")
+                . "在终端运行下面的命令（不受超时限制）：`n" command
+        else
+            tip := chat ? "这一问已记入历史。可以点“重新生成”再试，或直接接着问。" : "这一次已记入历史，可以点“重新生成”再试。"
+        if (!History.On() || !this.app.cfg.saveHistory)
+            tip := StrReplace(StrReplace(tip, "这一问已记入历史。"), "这一次已记入历史，")
+        return {text: r.error "`n`n" tip, command: command, session: id}
     }
 
     static PlainText(content) {
@@ -108,6 +141,8 @@ class WebAiWindow extends WebWindow {
             return
         if this.answered
             this.dropped := this.memory.turns.Pop(), this.answered := false, this.regenerating := true
+        else if this.failedLast   ; 重试没做完的那一问：历史里替换掉它
+            this.memory.turns.Pop(), this.failedLast := false, this.regenerating := true
         this.Fresh()
         this.Send(this.asked)
     }
@@ -115,12 +150,22 @@ class WebAiWindow extends WebWindow {
     Record(r) {
         if r.ok {
             this.memory.Add(this.asked, r.text)
-            this.answered := true
+            this.answered := true, this.failedLast := false
             this.SaveTurn(this.asked, r.text)
         } else if this.dropped {   ; 重新生成失败：保留原来的回答
             this.memory.turns.Push(this.dropped)
             this.answered := true
             this._Forget()         ; 当前会话不知道原回答
+        } else {   ; 超时或出错：问题和已生成的部分也要留下
+            fail := this.Failure(r), part := Trim(r.text, " `t`r`n")
+            this.SaveTurn(this.asked, part, fail)
+            this.memory.turns.Push({ask: this.asked, reply: ChatMemory.Unfinished(part)})
+            this.answered := false, this.failedLast := true
+            if (fail.session != "")   ; 下一条消息 resume 原会话，它已经有上下文
+                this.sessionId := fail.session, this.memory.replay := false
+            else
+                this._Forget()
+            r.error := fail.text, r.resume := fail.command
         }
         this.dropped := "", this.regenerating := false
     }

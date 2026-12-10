@@ -41,6 +41,6 @@ class CommandWindow extends WebResultWindow {
     EngineChoices() => []
     LoadApiModels() {
     }
-    SaveTurn(sent, reply) {
+    SaveTurn(sent, reply, fail := "") {
     }
 }

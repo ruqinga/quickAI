@@ -18,6 +18,7 @@ class ClaudeSession {
         this.busy := false, this.closed := false
         this.failed := ""
         this.errText := ""
+        this.sid := ""           ; claude 报上来的会话 id（超时、出错后可以 --resume 接着做）
         this.pend := Buffer(65536), this.pendLen := 0
         this.born := A_TickCount
         if (codex && (claudePath = "" || !FileExist(claudePath))) {
@@ -148,7 +149,7 @@ class ClaudeSession {
             } else if (A_TickCount > this.deadline && !this.waiting) {
                 this.Close()
                 this._Finish({ ok: false, text: this.acc, sessionId: ""
-                    , error: "调用超时：超过 " this.timeoutSec " 秒仍未完成，已终止。`n可在 actions.ini 里调大 TimeoutSec。" })
+                    , error: "调用超时：超过 " this.timeoutSec " 秒仍未完成，已终止。`n可在设置里调大超时时间。" })
             }
         } else if !this.Alive() && this.hProc && !this.closed {
             this.Close()   ; 待命进程自己退出了（例如未登录），清理掉
@@ -181,6 +182,8 @@ class ClaudeSession {
         catch
             return
         t := d.Get("type", "")
+        if (t = "system" && d.Get("subtype", "") = "init")
+            this.sid := d.Get("session_id", "")
         if (t = "stream_event") {
             ev := d.Get("event", Map())
             if (ev is Map && ev.Get("type", "") = "content_block_delta") {
@@ -231,7 +234,7 @@ class ClaudeSession {
     RespondPermission(id, allow, input, message := "") {
         if (this.waiting > 0)
             this.waiting--
-        this.deadline := A_TickCount + (this.HasOwnProp("timeoutSec") ? this.timeoutSec : 120) * 1000
+        this.deadline := A_TickCount + (this.HasOwnProp("timeoutSec") ? this.timeoutSec : 1200) * 1000
         res := allow ? Map("behavior", "allow", "updatedInput", input) : Map("behavior", "deny", "message", message != "" ? message : "用户拒绝了这次操作。")
         this._Send(Map("type", "control_response", "response", Map("subtype", "success", "request_id", id, "response", res)))
     }
@@ -252,10 +255,17 @@ class ClaudeSession {
         return c
     }
 
+    ; 可以续接的会话 id；会话没有真正建立时为空
+    CurrentSession() => this.HasOwnProp("sid") ? this.sid : ""   ; API、命令行 agent 没有可续接的会话
+
     _Finish(res) {
         if !this.busy
             return
         this.busy := false
+        if !res.ok {   ; 没做完：带上续接原会话需要的信息
+            res.sessionId := this.CurrentSession()
+            res.cwd := this.HasOwnProp("cwd") && this.cwd != "" ? this.cwd : ClaudeSession.workDir
+        }
         if (this.deltaBuf != "") {
             d := this.deltaBuf, this.deltaBuf := ""
             try (fn := this.onDelta) && fn(d)

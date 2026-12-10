@@ -166,7 +166,7 @@
     <div class="sec-head"><h2>通用</h2></div>
     <div class="group">
       <div class="row">
-        <div class="name">单次调用超时</div>
+        <div class="name">单次调用超时<small>超过这个时间就终止本次调用；10～1800 秒，默认 1200</small></div>
         <input type="number" class="num" id="TimeoutSec" min="10" max="1800" step="10"><span class="unit">秒</span>
       </div>
       <div class="row">
@@ -185,6 +185,11 @@
         <div class="name">配置与说明</div>
         <button class="btn" id="reload">重新加载配置</button>
         <button class="btn" id="readme">打开说明</button>
+      </div>
+      <div class="row">
+        <div class="name">本地词典<small id="dict-text" aria-live="polite">离线查词用的词库，不装也能查（改由 AI 解释）</small></div>
+        <button class="btn" id="dict-remove" hidden>移除</button>
+        <button class="btn" id="dict-download" hidden>下载</button>
       </div>
       <div class="row">
         <div class="name">启动时自动检查更新<small>只在发现新版本时提醒，不会自动安装</small></div>
@@ -577,6 +582,15 @@
   };
   $('open-update').onclick = () => host.send('openUpdatePage');
   $('apply-update').onclick = () => { $('apply-update').disabled = true; $('update-text').textContent = '正在下载更新…'; host.send('applyUpdate'); };
+  function showDict(m) {
+    const ready = m.state === 'ready', busy = m.state === 'downloading';
+    $('dict-download').hidden = ready; $('dict-download').disabled = busy;
+    $('dict-download').textContent = busy ? '下载中…' : '下载（' + (m.size || '') + '）';
+    $('dict-remove').hidden = !ready;
+    $('dict-text').textContent = ready ? '已安装，可离线查词' : busy ? '正在下载…' : m.error ? '下载失败：' + m.error : '未安装：查词改由 AI 解释，下载后更快、可离线';
+  }
+  $('dict-download').onclick = () => host.send('dictDownload');
+  $('dict-remove').onclick = () => host.send('dictRemove');
   $('save').onclick = save;
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.ctrlKey) save(); });
   document.addEventListener('toggle', reportSize, true);
@@ -591,7 +605,9 @@
   }
 
   host.on(m => {
+    if (m.type === 'dict') { showDict(m); return; }
     if (m.type === 'init') {
+      host.send('dictState');
       S.cfg = m.cfg; S.agents = m.agents; S.apis = m.apis; S.agentPaths = m.agentPaths;
       S.envKeys = new Set(m.envKeys); S.detect = m.detect; S.provider = m.cfg.Provider || 'claude';
       // 打开时选中当前引擎

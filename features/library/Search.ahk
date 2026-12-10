@@ -28,7 +28,7 @@ class LibrarySearch {
             return rows
         for note in Library.All() {
             head := note.title " " Library.Join(note.tags, " ") " " Library.Join(note.keywords, " ")
-            body := note.summary "`n" note.sources
+            body := note.summary "`n" note.comments "`n" note.sources
             score := 0
             for g in grams
                 score += InStr(head, g) ? 3 : InStr(body, g) ? 1 : 0

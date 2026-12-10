@@ -5,6 +5,8 @@
 Persistent
 CoordMode "Mouse", "Screen"
 #Include ..\lib\Json.ahk
+global DATA_DIR := EnvGet("LOCALAPPDATA") "\quickAI\tmp\testdata"
+#Include ..\lib\DictData.ahk
 #Include testlib.ahk
 #Include ..\lib\Config.ahk
 #Include ..\lib\ClaudeRunner.ahk
@@ -181,11 +183,18 @@ Main() {
     Click(win, Card)
     Check("点开", "看到结论、来源原话和出处", WaitFor(() => InStr(Txt(win, "[data-note]"), "改到周日了")) && InStr(Txt(win, "[data-note]"), "Weixin") && InStr(Txt(win, "[data-note]"), "周日晚上七点"))
     Snap(win, "note")
+    oldTitle := Txt(win, "[data-note] h3")
+    Js(win, "[...document.querySelectorAll('[data-note] .btn')].find(b=>b.textContent==='编辑').click()")
+    Check("点编辑", "在页面里出现标题、标签、到期时间三个输入框和结论文本框，不跳去记事本", WaitFor(() => Count(win, "[data-note] input") = 3 && Count(win, "[data-note] textarea") = 1))
+    Js(win, "(()=>{const [t,g]=document.querySelectorAll('[data-note] input');t.value='【测试】改过的聚餐';g.value='#聚餐, 改过';document.querySelector('[data-note] textarea').value='改到周六了。'})()")
+    Js(win, "[...document.querySelectorAll('[data-note] .btn')].find(b=>b.textContent==='保存').click()")
+    Check("保存", "回到详情页，显示新标题、新结论、新标签", WaitFor(() => InStr(Txt(win, "[data-note] h3"), "改过的聚餐")) && InStr(Txt(win, "[data-note]"), "改到周六了") && InStr(Txt(win, "[data-note] .tags"), "#改过"))
+    Check("文件跟着改名", "新文件在，旧文件名没了，来源原话还在", FileExist(Library.dir "\【测试】改过的聚餐.md") && !FileExist(Library.dir "\" oldTitle ".md") && InStr(FileRead(Library.dir "\【测试】改过的聚餐.md", "UTF-8"), "聚餐改到周日了"))
     Click(win, "[data-note] .btn")
     Js(win, "(()=>{const q=document.querySelector('[data-q]');q.value='';q.dispatchEvent(new Event('input'))})()")
     WaitFor(() => Count(win, Card) = 3)
     RightClick(win, Card)
-    Check("右键一条", "菜单里有打开、编辑文件、删除", Count(win, "#menu button") = 3)
+    Check("右键一条", "菜单里有打开、编辑、删除", Count(win, "#menu button") = 3)
     MenuClick(win, "删除")
     Check("删除一条", "不弹确认，进回收站，列表更新",WaitFor(() => Library.All().Length = 2) && WaitFor(() => Count(win, Card) = 2))
     Click(win, ".page .card .more")

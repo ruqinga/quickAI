@@ -12,6 +12,8 @@ CoordMode "Mouse", "Screen"
 #Include lib\CodexSession.ahk
 #Include lib\WinOcr.ahk
 #Include lib\NetClient.ahk
+#Include lib\DictData.ahk
+#Include lib\AppContext.ahk
 #Include lib\TurnSession.ahk
 #Include lib\SettingsWindow.ahk
 #Include lib\Workspace.ahk
@@ -248,6 +250,7 @@ class QuickAIApp {
         text := "", idx := 0, ih := "", paths := "", seen := ""
         source := "?"
         try source := WinGetProcessName("A") " / " WinGetClass("A")
+        this.srcHwnd := WinExist("A")   ; Work with AI 用它判断“这个”指哪个软件里的什么
         ; 出任何错都要关掉菜单，否则轮盘会一直停在屏幕上
         try {
             saved := ClipSave()
@@ -377,6 +380,18 @@ class QuickAIApp {
         }
     }
 
+    ; Work with AI：把触发时所在的软件和打开的文件放在选中内容前面
+    WorkContext(text) {
+        hwnd := this.HasOwnProp("srcHwnd") ? this.srcHwnd : 0
+        ctx := ""
+        if (hwnd && !WebWindow.byHwnd.Has(hwnd))
+            try ctx := AppContext.Describe(hwnd)
+        sel := Trim(text, " `t`r`n")
+        if (ctx = "")
+            return text
+        return ctx (sel != "" ? "`n选中的内容：`n" sel : "")
+    }
+
     RunAction(a, text, mx, my, paths := "") {
         if paths {
             RunOnFiles(this, a, paths, mx, my)
@@ -412,7 +427,9 @@ class QuickAIApp {
             return
         }
         if this.useWeb {
-            if (a.type = "chat" || a.type = "work")
+            if (a.type = "work")
+                WebChatWindow(this, a, this.WorkContext(text), mx, my)
+            else if (a.type = "chat")
                 WebChatWindow(this, a, text, mx, my)
             else if (a.type = "translate")
                 WebTranslateWindow.Open(this, a, text, mx, my)

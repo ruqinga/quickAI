@@ -71,4 +71,8 @@ body.workspace .shell > .page[data-page=library] { flex-direction: row; padding:
 .tags { margin: 0 2px 10px; }
 .group.pad, .pre { white-space: pre-wrap; word-break: break-word; user-select: text; }
 .page .group.pad { padding: 11px 16px; }
+.page .todo-toggle { width: 100%; margin-bottom: 12px; border: 0; border-radius: var(--r); background: var(--soft); color: var(--ink); padding: 6px 10px; text-align: left; }
+.page .todo-toggle.on { background: var(--accent-soft); color: var(--accent); }
+.page .tag.due { background: var(--accent-soft); color: var(--accent); }
+.page .tag.due.late { background: var(--danger-soft); color: var(--danger); }
 .page .empty { color: var(--sub); padding: 24px 4px; }

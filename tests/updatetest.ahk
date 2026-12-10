@@ -5,6 +5,8 @@
 Persistent
 global APP_NAME := "quickAI"
 #Include ..\lib\Json.ahk
+global DATA_DIR := EnvGet("LOCALAPPDATA") "\quickAI\tmp\testdata"
+#Include ..\lib\DictData.ahk
 #Include testlib.ahk
 #Include ..\lib\Config.ahk
 #Include ..\lib\ClaudeRunner.ahk

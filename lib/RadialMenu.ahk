@@ -15,11 +15,14 @@ class RadialMenu {
 
     ; actions: [{name, icon, desc, needSelection}]（最多 8 个）
     ; mode：hold（松开执行）/ click（单击执行）/ key（键盘：数字或方向键 + 回车）
+    static silent := false      ; 只画不显示（导出图片用）
+    static scale := 0           ; 非 0 = 指定缩放（导出高清图用）
+
     __New(actions, mx, my, mode := "hold") {
         this.mode := mode
         RadialMenu.Startup()
         EnablePerMonitorDpi()
-        s := DpiAt(mx, my) / 96
+        s := RadialMenu.scale ? RadialMenu.scale : DpiAt(mx, my) / 96
         this.s := s
         this.acts := []
         for a in actions
@@ -59,6 +62,7 @@ class RadialMenu {
         NumPut("UShort", 1, bi, 12), NumPut("UShort", 32, bi, 14)
         this.hbm := DllCall("CreateDIBSection", "Ptr", this.hdc, "Ptr", bi, "UInt", 0, "Ptr*", &bits := 0, "Ptr", 0, "UInt", 0, "Ptr")
         this.obm := DllCall("SelectObject", "Ptr", this.hdc, "Ptr", this.hbm, "Ptr")
+        this.bits := bits
         DllCall("gdiplus\GdipCreateFromHDC", "Ptr", this.hdc, "Ptr*", &G := 0)
         this.G := G
         DllCall("gdiplus\GdipSetSmoothingMode", "Ptr", G, "Int", 4)        ; AntiAlias
@@ -73,6 +77,11 @@ class RadialMenu {
         this.sf := sf
 
         ; WS_EX_LAYERED | WS_EX_NOACTIVATE
+        if RadialMenu.silent {
+            this.gui := ""
+            this._Render()
+            return
+        }
         g := Gui("-Caption +E0x80000 +E0x08000000 +AlwaysOnTop +ToolWindow -DPIScale")
         g.Show("NA x" x " y" y " w" sz " h" sz)
         this.gui := g
@@ -81,6 +90,17 @@ class RadialMenu {
             this._Push(a)
             Sleep(10)
         }
+    }
+
+    ; 把当前画面存成带透明度的 PNG（不需要显示窗口）
+    SavePng(path) {
+        sz := this.size
+        DllCall("gdiplus\GdipCreateBitmapFromScan0", "Int", sz, "Int", sz, "Int", sz * 4, "Int", 0xE200B, "Ptr", this.bits, "Ptr*", &bmp := 0)   ; 32bppPARGB
+        clsid := Buffer(16)
+        DllCall("ole32\CLSIDFromString", "WStr", "{557CF406-1A04-11D3-9A73-0000F81EF32E}", "Ptr", clsid)
+        ok := DllCall("gdiplus\GdipSaveImageToFile", "Ptr", bmp, "WStr", path, "Ptr", clsid, "Ptr", 0) = 0
+        DllCall("gdiplus\GdipDisposeImage", "Ptr", bmp)
+        return ok
     }
 
     ; 返回当前方向对应的动作序号（0 = 中心圈/空位），并更新高亮
