@@ -5,13 +5,16 @@
 class LibraryRemind {
     static started := false
     static notify := ""        ; 测试时替换：收到 (标题, 正文)
+    ; 定时器不能直接用类方法（缺 this 参数）；两个定时器要用两个对象，否则后一个会覆盖前一个
+    static every := (*) => LibraryRemind.Tick()
+    static first := (*) => LibraryRemind.Tick()
 
     static Start() {
         if LibraryRemind.started
             return
         LibraryRemind.started := true
-        SetTimer(LibraryRemind.Tick, 60000)
-        SetTimer(LibraryRemind.Tick, -3000)   ; 启动后马上看一次
+        SetTimer(LibraryRemind.every, 60000)
+        SetTimer(LibraryRemind.first, -3000)   ; 启动后马上看一次
     }
 
     static Tick(*) {

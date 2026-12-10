@@ -3,10 +3,12 @@
 
 class CommentToast {
     static gui := ""
+    static closer := (*) => CommentToast.Close()    ; 定时器不能直接用类方法（缺 this 参数）
+    static watcher := (*) => CommentToast.Watch()
 
     static Close(*) {
-        SetTimer(CommentToast.Close, 0)
-        SetTimer(CommentToast.Watch, 0)
+        SetTimer(CommentToast.closer, 0)
+        SetTimer(CommentToast.watcher, 0)
         if CommentToast.gui
             try CommentToast.gui.Destroy()
         CommentToast.gui := ""
@@ -35,12 +37,12 @@ class CommentToast {
         CommentToast.gui := g
         expand := (*) => CommentToast.Expand(g, hint, path)
         label.OnEvent("Click", expand), hint.OnEvent("Click", expand)
-        g.OnEvent("Escape", CommentToast.Close)
-        SetTimer(CommentToast.Close, -ms)
+        g.OnEvent("Escape", CommentToast.closer)
+        SetTimer(CommentToast.closer, -ms)
     }
 
     static Expand(g, hint, path) {
-        SetTimer(CommentToast.Close, 0)
+        SetTimer(CommentToast.closer, 0)
         hint.Visible := false
         box := g.Add("Edit", "w300 r1 y+8", "")
         save := g.Add("Button", "Default w300 y+6", "保存备注（Enter）")
@@ -49,7 +51,7 @@ class CommentToast {
         CommentToast.Clamp(g)
         WinActivate("ahk_id " g.Hwnd)
         box.Focus()
-        SetTimer(CommentToast.Watch, 500)
+        SetTimer(CommentToast.watcher, 500)
     }
 
     static Save(g, box, path) {
